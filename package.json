@@ -5,6 +5,7 @@
   "description": "my-loom : enregistreur d'écran personnel pour Linux/X11",
   "main": "out/main/index.js",
   "scripts": {
+    "postinstall": "node scripts/copy-mediapipe.mjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",

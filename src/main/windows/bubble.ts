@@ -1,0 +1,211 @@
+import { promises as fs } from 'node:fs';
+import { join } from 'node:path';
+import { BrowserWindow, screen } from 'electron';
+import type { ControllerDeps } from '../recording/controller';
+import { constrainBubble, dragBubble, resizeBubble, type BubbleGeometry } from '../../shared/geometry';
+import { IPC } from '../../shared/ipc';
+import type { Rect } from '../../shared/types';
+import { requestRenderer } from './request';
+
+export interface BubbleWindow {
+  show(): void; hide(): void;
+  setCamera(deviceId: string | null): void;       // null → bulle masquée, caméra libérée
+  setBackgroundBlur(on: boolean): void;
+  setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
+  getGeometry(): { x: number; y: number; size: number };
+  webcam: ControllerDeps['webcam'];                // startSegment/stopSegment via IPC
+  onCameraLost(cb: () => void): void;
+}
+
+const START_TIMEOUT_MS = 5000;
+const STOP_TIMEOUT_MS = 5000;
+const DRAG_TICK_MS = 16;          // ≈ 60 Hz
+const RESIZE_SETTLE_MS = 300;     // fin d'un geste de redimensionnement (molette/poignée)
+
+export interface WebcamSegmentsDeps {
+  request<T>(channel: string, payload: unknown, timeoutMs: number): Promise<T>;
+  create(path: string): Promise<void>;
+  append(path: string, data: Uint8Array): Promise<void>;
+  remove(path: string): Promise<void>;
+  log(...args: unknown[]): void;
+}
+
+/** Côté main de l'enregistrement webcam : segments demandés au renderer, morceaux écrits dans l'ordre. */
+export function createWebcamSegments(deps: WebcamSegmentsDeps): { webcam: ControllerDeps['webcam']; onChunk(index: number, data: ArrayBuffer | ArrayBufferView): void } {
+  let current: { index: number; path: string; writes: Promise<void> } | null = null;
+
+  const enqueue = (seg: NonNullable<typeof current>, write: () => Promise<void>): void => {
+    seg.writes = seg.writes.then(write).catch((e: unknown) => deps.log('[bubble] écriture webcam :', seg.path, e));
+  };
+
+  return {
+    webcam: {
+      async startSegment(index, path) {
+        const seg = { index, path, writes: Promise.resolve() };
+        current = seg;
+        enqueue(seg, () => deps.create(path));
+        try {
+          return await deps.request<number>(IPC.webcamStartSegment, { index }, START_TIMEOUT_MS);
+        } catch (e) {
+          if (current === seg) current = null;
+          enqueue(seg, () => deps.remove(path)); // pas de fichier vide laissé derrière
+          await seg.writes;
+          throw e;
+        }
+      },
+      async stopSegment() {
+        const seg = current;
+        if (!seg) return;
+        try {
+          await deps.request<void>(IPC.webcamStopSegment, { index: seg.index }, STOP_TIMEOUT_MS);
+        } catch (e) {
+          deps.log('[bubble] arrêt webcam incomplet, fichier fermé :', e);
+        }
+        if (current === seg) current = null; // les morceaux tardifs sont ignorés
+        await seg.writes;
+      },
+    },
+    onChunk(index, data) {
+      const seg = current;
+      if (!seg || seg.index !== index) return;
+      const bytes = ArrayBuffer.isView(data)
+        ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+        : new Uint8Array(data);
+      enqueue(seg, () => deps.append(seg.path, bytes));
+    },
+  };
+}
+
+const toRect = (g: BubbleGeometry): Electron.Rectangle => ({ x: g.x, y: g.y, width: g.size, height: g.size });
+const fromRect = (r: Electron.Rectangle): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.height });
+
+export function createBubbleWindow(
+  initial: { x: number; y: number; size: number },
+  onGeometry: (g: { x: number; y: number; size: number }) => void
+): BubbleWindow {
+  let constraint: Rect | null = null;
+  let deviceId: string | null = null;
+  let blur = false;
+  const lostListeners: (() => void)[] = [];
+
+  const displayOf = (g: BubbleGeometry): Rect => fromRect(screen.getDisplayMatching(toRect(g)).bounds);
+  let geom = constrainBubble(initial, displayOf(initial));
+
+  const win = new BrowserWindow({
+    ...toRect(geom),
+    transparent: true, frame: false, resizable: false, alwaysOnTop: true,
+    skipTaskbar: true, hasShadow: false, focusable: true, show: false,
+    backgroundColor: '#00000000',
+    title: 'my-loom bulle',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setVisibleOnAllWorkspaces(true);
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/bubble/index.html`);
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/bubble/index.html'));
+  }
+
+  const apply = (g: BubbleGeometry): void => {
+    if (g.x === geom.x && g.y === geom.y && g.size === geom.size) return;
+    geom = g;
+    if (!win.isDestroyed()) win.setBounds(toRect(g));
+  };
+  const sendState = (): void => {
+    if (win.isDestroyed()) return;
+    win.webContents.send(IPC.bubbleSetCamera, deviceId);
+    win.webContents.send(IPC.bubbleSetBlur, blur);
+  };
+  win.webContents.on('did-finish-load', sendState);
+
+  const notifyLost = (): void => { for (const cb of lostListeners) cb(); };
+  win.webContents.on('render-process-gone', notifyLost);
+
+  // Déplacement : le main suit le curseur tant que le bouton est enfoncé.
+  let drag: { timer: ReturnType<typeof setInterval>; grab: { x: number; y: number } } | null = null;
+  const endDrag = (): void => {
+    if (!drag) return;
+    clearInterval(drag.timer);
+    drag = null;
+    onGeometry({ ...geom });
+  };
+  win.webContents.ipc.on(IPC.bubbleDragStart, (_e, at: { x: number; y: number }) => {
+    if (drag) return;
+    // Point de prise donné par le renderer (le curseur a pu bouger avant l'arrivée du message).
+    const c = screen.getCursorScreenPoint();
+    const grab = Number.isFinite(at?.x) && Number.isFinite(at?.y)
+      ? { x: at.x, y: at.y }
+      : { x: c.x - geom.x, y: c.y - geom.y };
+    const timer = setInterval(() => {
+      const cursor = screen.getCursorScreenPoint();
+      const bounds = constraint ?? fromRect(screen.getDisplayNearestPoint(cursor).bounds);
+      apply(dragBubble(cursor, grab, geom.size, bounds));
+    }, DRAG_TICK_MS);
+    drag = { timer, grab };
+  });
+  win.webContents.ipc.on(IPC.bubbleDragEnd, endDrag);
+
+  // Redimensionnement : molette ou poignée ; onGeometry une fois le geste terminé.
+  let settle: ReturnType<typeof setTimeout> | null = null;
+  win.webContents.ipc.on(IPC.bubbleResize, (_e, msg: { delta: number }) => {
+    if (typeof msg?.delta !== 'number' || !Number.isFinite(msg.delta)) return;
+    apply(resizeBubble(geom, msg.delta, constraint ?? displayOf(geom)));
+    if (settle) clearTimeout(settle);
+    settle = setTimeout(() => { settle = null; onGeometry({ ...geom }); }, RESIZE_SETTLE_MS);
+  });
+
+  const segments = createWebcamSegments({
+    request: (channel, payload, timeoutMs) => requestRenderer(win, channel, payload, timeoutMs),
+    create: (path) => fs.writeFile(path, new Uint8Array(0)),
+    append: (path, data) => fs.appendFile(path, data),
+    remove: (path) => fs.rm(path, { force: true }),
+    log: (...args) => console.error(...args),
+  });
+  win.webContents.ipc.on(IPC.webcamChunk, (_e, msg: { index: number; data: unknown }) => {
+    const d = msg?.data;
+    if (typeof msg?.index !== 'number') return;
+    if (d instanceof ArrayBuffer || ArrayBuffer.isView(d)) segments.onChunk(msg.index, d);
+  });
+  win.webContents.ipc.on(IPC.webcamLost, notifyLost);
+
+  win.on('closed', () => {
+    if (drag) clearInterval(drag.timer);
+    if (settle) clearTimeout(settle);
+  });
+
+  const hide = (): void => {
+    endDrag();
+    if (!win.isDestroyed()) win.hide();
+  };
+
+  return {
+    show() {
+      if (win.isDestroyed() || deviceId === null) return;
+      win.showInactive();
+      win.setAlwaysOnTop(true, 'screen-saver');
+    },
+    hide,
+    setCamera(id) {
+      deviceId = id;
+      if (id === null) hide();
+      sendState();
+    },
+    setBackgroundBlur(on) {
+      blur = on;
+      sendState();
+    },
+    setConstraint(rect) {
+      constraint = rect;
+      apply(constrainBubble(geom, rect ?? displayOf(geom)));
+    },
+    getGeometry: () => ({ ...geom }),
+    webcam: segments.webcam,
+    onCameraLost(cb) { lostListeners.push(cb); },
+  };
+}

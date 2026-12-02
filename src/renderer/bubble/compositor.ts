@@ -1,0 +1,64 @@
+export const OUT_W = 1280;
+export const OUT_H = 720;
+/** Taille du masque de segmentation (même cadrage 16:9 que la sortie). */
+export const MASK_W = 320;
+export const MASK_H = 180;
+const BLUR_PX = 14;
+
+/** Zone source (recadrage centré « cover ») pour remplir dstW×dstH sans déformation. */
+export function coverCrop(vw: number, vh: number, dstW: number, dstH: number): { sx: number; sy: number; sw: number; sh: number } {
+  const scale = Math.max(dstW / vw, dstH / vh);
+  const sw = dstW / scale;
+  const sh = dstH / scale;
+  return { sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw, sh };
+}
+
+interface Scratch { canvas: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D }
+const scratch = (w: number, h: number): Scratch => {
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('contexte 2D indisponible');
+  return { canvas, ctx };
+};
+let maskLayer: Scratch | null = null;
+let maskPixels: ImageData | null = null;
+let personLayer: Scratch | null = null;
+
+/**
+ * Dessine une image dans le canvas 1280×720. Flou activé : fond flouté puis personne (vidéo
+ * découpée par le masque de confiance MASK_W×MASK_H) par-dessus ; sans masque, toute l'image
+ * reste floutée (jamais d'arrière-plan net quand le flou est demandé).
+ */
+export function drawFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, mask: Float32Array | null, blurOn: boolean): void {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const { sx, sy, sw, sh } = coverCrop(vw, vh, OUT_W, OUT_H);
+  if (!blurOn) {
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
+    return;
+  }
+  // Fond : vidéo floutée, débordant du cadre pour éviter un liseré sombre sur les bords.
+  ctx.filter = `blur(${BLUR_PX}px)`;
+  ctx.drawImage(video, sx, sy, sw, sh, -2 * BLUR_PX, -2 * BLUR_PX, OUT_W + 4 * BLUR_PX, OUT_H + 4 * BLUR_PX);
+  ctx.filter = 'none';
+  if (!mask || mask.length !== MASK_W * MASK_H) return;
+
+  if (!maskLayer || !maskPixels) {
+    maskLayer = scratch(MASK_W, MASK_H);
+    maskPixels = new ImageData(MASK_W, MASK_H);
+  }
+  const px = maskPixels.data;
+  for (let i = 0, j = 3; i < mask.length; i++, j += 4) px[j] = mask[i] * 255;
+  maskLayer.ctx.putImageData(maskPixels, 0, 0);
+
+  personLayer ??= scratch(OUT_W, OUT_H);
+  const p = personLayer.ctx;
+  p.globalCompositeOperation = 'copy';
+  p.imageSmoothingQuality = 'high'; // masque agrandi ×4 : bords adoucis
+  p.drawImage(maskLayer.canvas, 0, 0, OUT_W, OUT_H);
+  p.globalCompositeOperation = 'source-in';
+  p.drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
+  p.globalCompositeOperation = 'source-over';
+  ctx.drawImage(personLayer.canvas, 0, 0);
+}

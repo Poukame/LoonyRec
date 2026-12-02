@@ -102,3 +102,30 @@ export function placeControlBar(
   if (above >= host.y) return { x, y: above }
   return null
 }
+
+export const BUBBLE_MIN_SIZE = 120
+export const BUBBLE_MAX_SIZE = 480
+export interface BubbleGeometry { x: number; y: number; size: number }
+
+/** Bulle carrée contenue dans `bounds` (rétrécie si `bounds` est plus petit qu'elle). */
+export function constrainBubble(g: BubbleGeometry, bounds: Rect): BubbleGeometry {
+  const r = clampRectInside({ x: g.x, y: g.y, w: g.size, h: g.size }, bounds)
+  return { x: r.x, y: r.y, size: Math.min(r.w, r.h) }
+}
+
+/** Taille + delta bornée à 120–480 (centre fixe, la bulle reste sous le curseur), puis contenue dans `bounds`. */
+export function resizeBubble(g: BubbleGeometry, delta: number, bounds: Rect): BubbleGeometry {
+  const size = Math.min(BUBBLE_MAX_SIZE, Math.max(BUBBLE_MIN_SIZE, Math.round(g.size + delta)))
+  const shift = Math.round((g.size - size) / 2)
+  return constrainBubble({ x: g.x + shift, y: g.y + shift, size }, bounds)
+}
+
+/** Position pendant un glissement : curseur − point de prise dans la bulle, contenue dans `bounds`. */
+export function dragBubble(
+  cursor: { x: number; y: number },
+  grab: { x: number; y: number },
+  size: number,
+  bounds: Rect
+): BubbleGeometry {
+  return constrainBubble({ x: cursor.x - grab.x, y: cursor.y - grab.y, size }, bounds)
+}
