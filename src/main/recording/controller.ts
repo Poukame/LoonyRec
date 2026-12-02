@@ -20,10 +20,14 @@ export interface ControllerDeps {
 
 const MSG_CAPTURE_LOST = 'L\'enregistrement de l\'écran s\'est arrêté de façon inattendue. Ce qui a été enregistré va être assemblé.';
 const MSG_WEBCAM_LOST = 'La caméra n\'est plus disponible : l\'enregistrement continue sans webcam.';
+const MSG_NOTHING_LEFT = 'La caméra a été perdue : il n\'y a plus rien à enregistrer. L\'enregistrement est arrêté.';
 const TICK_MS = 1000;
 
-interface Session { id: string; cfg: RecordingConfig; nextIndex: number; finishedMs: number; webcamLost: boolean }
+interface Session { id: string; cfg: RecordingConfig; nextIndex: number; finishedMs: number; webcamLost: boolean; canCapture: boolean }
 interface OpenSegment { handle: CaptureHandle | null; webcam: boolean; startedAt: number; closing: boolean }
+
+/** Le segment n'enregistrerait rien (ni écran/audio, ni webcam). */
+class NothingToRecord extends Error {}
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -38,7 +42,7 @@ export class RecordingController {
   private segment: OpenSegment | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private queue: Promise<void> = Promise.resolve();
-  /** Démarrage en cours (avant création de la session) ; stop() l'annule. */
+  /** Démarrage en cours (jusqu'à ce que la session existe) ; stop() l'annule. */
   private pendingStart: { cancelled: boolean; cancel(): void } | null = null;
 
   constructor(private readonly deps: ControllerDeps) {}
@@ -63,7 +67,7 @@ export class RecordingController {
     return this.enqueue(async () => {
       if (this.current !== 'paused' || !this.session) return;
       this.setState('recording');
-      await this.openSegment();
+      await this.openSegmentOrAbort();
     });
   }
 
@@ -88,10 +92,21 @@ export class RecordingController {
   }
 
   async onWebcamLost(): Promise<void> {
+    const outcome = this.markWebcamLost();
+    if (outcome === 'continue') {
+      this.deps.events.error(MSG_WEBCAM_LOST);
+    } else if (outcome === 'nothing') {
+      this.deps.events.error(MSG_NOTHING_LEFT);
+      await this.stop();
+    }
+  }
+
+  /** Marque la webcam perdue ; indique si quelque chose reste à enregistrer. */
+  private markWebcamLost(): 'ignored' | 'continue' | 'nothing' {
     const s = this.session;
-    if (!s || !s.cfg.withWebcam || s.webcamLost) return;
+    if (!s || !s.cfg.withWebcam || s.webcamLost) return 'ignored';
     s.webcamLost = true;
-    this.deps.events.error(MSG_WEBCAM_LOST);
+    return s.canCapture ? 'continue' : 'nothing';
   }
 
   private enqueue(action: () => Promise<void>): Promise<void> {
@@ -107,6 +122,13 @@ export class RecordingController {
     if (s === this.current) return;
     this.current = s;
     this.deps.events.state(s);
+  }
+
+  private captureArgs(cfg: RecordingConfig, outPath: string): string[] | null {
+    return buildCaptureArgs({
+      display: this.deps.display, rect: cfg.captureRect, micSource: cfg.micSource,
+      systemSource: cfg.systemSource, encoder: this.deps.encoder, outPath,
+    });
   }
 
   private async doStart(cfg: RecordingConfig): Promise<void> {
@@ -128,46 +150,61 @@ export class RecordingController {
         this.setState('idle');
         return;
       }
-      this.pendingStart = null;
       const outputBase = await this.deps.nextOutputBase(cfg.outputDir);
+      if (pending.cancelled) {
+        this.setState('idle');
+        return;
+      }
       const journal = await this.deps.store.create({
         mode: cfg.mode, captureRect: cfg.captureRect, encoder: this.deps.encoder,
         audio: { mic: cfg.micSource, system: cfg.systemSource }, hasWebcam: cfg.withWebcam, outputBase,
       });
-      this.session = { id: journal.id, cfg, nextIndex: 0, finishedMs: 0, webcamLost: false };
-      this.setState('recording');
-      await this.openSegment();
-    } catch (e) {
-      if (this.session) {
-        // La session existe : on garde ce qui a été enregistré et on tente l'assemblage.
-        this.deps.events.error(`Erreur d'enregistrement : ${errMsg(e)}`);
-        await this.doStop();
-      } else {
+      if (pending.cancelled) {
+        // Annulé avant la première image : rien à garder.
+        await this.deps.store.remove(journal.id).catch((e: unknown) => console.error('[recording] suppression session :', e));
         this.setState('idle');
-        throw e;
+        return;
       }
+      this.pendingStart = null;
+      const canCapture = this.captureArgs(cfg, '') !== null;
+      this.session = { id: journal.id, cfg, nextIndex: 0, finishedMs: 0, webcamLost: false, canCapture };
+      this.setState('recording');
+      await this.openSegmentOrAbort();
+    } catch (e) {
+      this.setState('idle');
+      throw e;
     } finally {
       if (this.pendingStart === pending) this.pendingStart = null;
+    }
+  }
+
+  /** Ouvre un segment ; en cas d'échec, signale l'erreur puis arrête et assemble ce qui existe. */
+  private async openSegmentOrAbort(): Promise<void> {
+    try {
+      await this.openSegment();
+    } catch (e) {
+      console.error('[recording] ouverture du segment échouée :', e);
+      this.deps.events.error(e instanceof NothingToRecord ? MSG_NOTHING_LEFT : `Erreur d'enregistrement : ${errMsg(e)}`);
+      await this.doStop();
     }
   }
 
   private async openSegment(): Promise<void> {
     const s = this.session!;
     const { store, webcam } = this.deps;
+    // Copie synchrone, avant tout await : les zones de ce segment sont figées ici.
+    const zones = this.zones.map((z) => ({ ...z }));
     const index = s.nextIndex++;
     const dir = store.dir(s.id);
     const captureFile = `capture_${index}.mkv`;
-    const args = buildCaptureArgs({
-      display: this.deps.display, rect: s.cfg.captureRect, micSource: s.cfg.micSource,
-      systemSource: s.cfg.systemSource, encoder: this.deps.encoder, outPath: join(dir, captureFile),
-    });
-    const withWebcam = s.cfg.withWebcam && !s.webcamLost;
-    const webcamFile = withWebcam ? `webcam_${index}.webm` : null;
+    const args = this.captureArgs(s.cfg, join(dir, captureFile));
+    const webcamFile = s.cfg.withWebcam && !s.webcamLost ? `webcam_${index}.webm` : null;
+    if (!args && !webcamFile) throw new NothingToRecord();
 
     await store.update(s.id, (j) => {
       j.segments.push({
         index, captureFile: args ? captureFile : null, captureSpawnEpochMs: null,
-        webcamFile, webcamStartEpochMs: null, zones: this.zones.map((z) => ({ ...z })),
+        webcamFile, webcamStartEpochMs: null, zones,
       });
     });
 
@@ -178,6 +215,9 @@ export class RecordingController {
       seg.handle = handle;
       handle.onExit((code) => this.onCaptureExit(seg, code));
     }
+    this.deps.events.elapsed(s.finishedMs);
+    this.ticker ??= setInterval(() => this.tick(), TICK_MS);
+
     let webcamStart: number | null = null;
     if (webcamFile) {
       try {
@@ -185,7 +225,7 @@ export class RecordingController {
         seg.webcam = true;
       } catch (e) {
         console.error('[recording] webcam indisponible :', e);
-        await this.onWebcamLost();
+        if (this.markWebcamLost() === 'continue') this.deps.events.error(MSG_WEBCAM_LOST);
       }
     }
 
@@ -196,9 +236,7 @@ export class RecordingController {
       entry.webcamStartEpochMs = webcamStart;
       if (!seg.webcam) entry.webcamFile = null;
     });
-
-    this.deps.events.elapsed(s.finishedMs);
-    this.ticker ??= setInterval(() => this.tick(), TICK_MS);
+    if (!seg.handle && !seg.webcam) throw new NothingToRecord();
   }
 
   private async closeSegment(): Promise<void> {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi, type Mock } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 import { RecordingController, type ControllerDeps, type RecordingConfig } from '../../src/main/recording/controller';
 import type { CaptureHandle } from '../../src/main/capture/process';
 import type { SessionJournal } from '../../src/main/session/store';
@@ -6,6 +6,7 @@ import type { Rect, RecState } from '../../src/shared/types';
 
 const A: Rect = { x: 10, y: 20, w: 100, h: 50 };
 const B: Rect = { x: 300, y: 400, w: 60, h: 30 };
+const NOTHING_MSG = 'La caméra a été perdue : il n\'y a plus rien à enregistrer. L\'enregistrement est arrêté.';
 
 const cfg: RecordingConfig = {
   mode: 'fullscreen', captureRect: { x: 0, y: 0, w: 1920, h: 1080 },
@@ -83,7 +84,13 @@ function setup(over: Partial<ControllerDeps> = {}) {
   };
 }
 
+// Horloges factices partout : aucun setInterval réel ne survit à un test.
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
+  vi.clearAllTimers();
   vi.useRealTimers();
 });
 
@@ -298,7 +305,6 @@ describe('RecordingController', () => {
   });
 
   test('elapsed is emitted every second and excludes paused time', async () => {
-    vi.useFakeTimers();
     const t = setup();
     await t.c.start(cfg);
     const elapsed = t.deps.events.elapsed as ReturnType<typeof vi.fn>;
@@ -341,5 +347,113 @@ describe('RecordingController', () => {
     t.c.endBlurEdit([B]); // pas en édition : sans effet
     expect(t.c.zones).toEqual([]);
     expect(t.c.state).toBe('recording');
+  });
+  test('resume: first journal update fails → error, stop and assemble what exists', async () => {
+    const t = setup();
+    await t.c.start(cfg);
+    await t.c.pause();
+    t.store.update.mockImplementationOnce(async () => { throw new Error('disque plein'); });
+    await t.c.resume();
+    expect(t.deps.events.error).toHaveBeenCalledWith(expect.stringContaining('disque plein'));
+    expect(t.deps.startCapture).toHaveBeenCalledTimes(1); // pas de segment 1
+    expect(t.deps.assemble).toHaveBeenCalledTimes(1);
+    expect(t.journal()!.status).toBe('stopped');
+    expect(t.c.state).toBe('idle');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('resume: second journal update fails → ticker was running, then stop and assemble', async () => {
+    const t = setup();
+    await t.c.start(cfg);
+    await t.c.pause();
+    const orig = t.store.update.getMockImplementation()!;
+    const gate = deferred<void>();
+    t.store.update
+      .mockImplementationOnce(orig) // entrée du segment 1
+      .mockImplementationOnce(async () => { await gate.promise; throw new Error('disque plein'); });
+    const resumed = t.c.resume();
+    await vi.waitFor(() => expect(t.handles).toHaveLength(2));
+    await vi.waitFor(() => expect(t.store.update).toHaveBeenCalledTimes(4));
+    expect(vi.getTimerCount()).toBe(1); // la capture tourne : le chrono aussi
+    gate.resolve();
+    await resumed;
+    expect(t.deps.events.error).toHaveBeenCalledWith(expect.stringContaining('disque plein'));
+    expect(t.handles[1].stop).toHaveBeenCalledTimes(1);
+    expect(t.deps.assemble).toHaveBeenCalledTimes(1);
+    expect(t.c.state).toBe('idle');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('stop right after the countdown, before the session exists, creates nothing', async () => {
+    const base = deferred<string>();
+    const t = setup({ nextOutputBase: vi.fn(() => base.promise) });
+    const started = t.c.start(cfg);
+    await vi.waitFor(() => expect(t.deps.nextOutputBase).toHaveBeenCalled());
+    expect(t.c.state).toBe('countdown');
+    const stopped = t.c.stop();
+    base.resolve('/out/x');
+    await started;
+    await stopped;
+    expect(t.store.create).not.toHaveBeenCalled();
+    expect(t.deps.startCapture).not.toHaveBeenCalled();
+    expect(t.deps.assemble).not.toHaveBeenCalled();
+    expect(t.c.state).toBe('idle');
+  });
+
+  test('stop while the session is being created removes it without capturing', async () => {
+    const t = setup();
+    const orig = t.store.create.getMockImplementation()!;
+    const gate = deferred<void>();
+    t.store.create.mockImplementationOnce(async (init) => { await gate.promise; return orig(init); });
+    const started = t.c.start(cfg);
+    await vi.waitFor(() => expect(t.store.create).toHaveBeenCalled());
+    const stopped = t.c.stop();
+    gate.resolve();
+    await started;
+    await stopped;
+    expect(t.store.remove).toHaveBeenCalledWith('sess1');
+    expect(t.deps.startCapture).not.toHaveBeenCalled();
+    expect(t.deps.webcam.startSegment).not.toHaveBeenCalled();
+    expect(t.deps.assemble).not.toHaveBeenCalled();
+    expect(t.c.state).toBe('idle');
+  });
+
+  test('zones are frozen when the segment opens, even if the journal write is slow', async () => {
+    const t = setup();
+    t.c.zones = [A];
+    await t.c.start(cfg);
+    await t.c.pause();
+    const orig = t.store.update.getMockImplementation()!;
+    const gate = deferred<void>();
+    t.store.update.mockImplementationOnce(async (id, mutate) => { await gate.promise; return orig(id, mutate); });
+    const resumed = t.c.resume();
+    await vi.waitFor(() => expect(t.store.update).toHaveBeenCalledTimes(3)); // écriture du segment 1 en cours
+    t.c.zones = [B]; // modification pendant l'ouverture
+    gate.resolve();
+    await resumed;
+    expect(t.journal()!.segments[1].zones).toEqual([A]);
+  });
+
+  test('webcam mode without audio: losing the camera stops and assembles', async () => {
+    const camOnly: RecordingConfig = { ...cfg, mode: 'webcam', captureRect: null, micSource: null, systemSource: null, withWebcam: true };
+    const t = setup();
+    await t.c.start(camOnly);
+    expect(t.c.state).toBe('recording');
+    await t.c.onWebcamLost();
+    expect(t.deps.events.error).toHaveBeenCalledWith(NOTHING_MSG);
+    expect(t.deps.events.error).not.toHaveBeenCalledWith(expect.stringContaining('continue sans webcam'));
+    expect(t.deps.webcam.stopSegment).toHaveBeenCalledTimes(1);
+    expect(t.deps.assemble).toHaveBeenCalledTimes(1);
+    expect(t.c.state).toBe('idle');
+
+    // Caméra indisponible dès l'ouverture du segment : rien n'est enregistré.
+    const u = setup();
+    vi.mocked(u.deps.webcam.startSegment).mockRejectedValueOnce(new Error('NotReadableError'));
+    await u.c.start(camOnly);
+    expect(u.deps.events.error).toHaveBeenCalledWith(NOTHING_MSG);
+    expect(u.journal()!.segments[0]).toMatchObject({ captureFile: null, webcamFile: null });
+    expect(u.deps.assemble).toHaveBeenCalledTimes(1);
+    expect(u.c.state).toBe('idle');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
