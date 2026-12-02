@@ -1,0 +1,68 @@
+import { spawn } from 'node:child_process';
+
+export interface CaptureHandle {
+  readonly spawnEpochMs: number;
+  stop(): Promise<void>;
+  onExit(cb: (code: number | null) => void): void;
+}
+
+const STDERR_KEEP = 4096;
+const SIGINT_AFTER_MS = 5000;
+const SIGKILL_AFTER_MS = 2000;
+
+/** Lance ffmpeg ; stop() = 'q' sur stdin (arrêt propre), puis SIGINT, puis SIGKILL. */
+export function startCapture(args: string[]): CaptureHandle {
+  const spawnEpochMs = Date.now();
+  const proc = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  let stderr = '';
+  let exited = false;
+  let exitCode: number | null = null;
+  const listeners: ((code: number | null) => void)[] = [];
+  let resolveExit!: () => void;
+  const exitPromise = new Promise<void>((r) => (resolveExit = r));
+
+  const finish = (code: number | null): void => {
+    if (exited) return;
+    exited = true;
+    exitCode = code;
+    if (code !== 0 && stderr) console.error(`[capture] ffmpeg terminé (code ${code}) : ${stderr.trim()}`);
+    for (const cb of listeners) cb(code);
+    resolveExit();
+  };
+
+  proc.stderr?.on('data', (d: Buffer) => {
+    stderr = (stderr + d.toString()).slice(-STDERR_KEEP);
+  });
+  proc.stdin?.on('error', () => {});
+  proc.on('error', (e) => {
+    stderr = (stderr + String(e)).slice(-STDERR_KEEP);
+    finish(null);
+  });
+  proc.on('close', (code) => finish(code));
+
+  let stopping: Promise<void> | null = null;
+  return {
+    spawnEpochMs,
+    stop() {
+      if (stopping) return stopping;
+      stopping = (async () => {
+        if (exited) return;
+        proc.stdin?.write('q\n');
+        const t1 = setTimeout(() => {
+          if (!exited) proc.kill('SIGINT');
+        }, SIGINT_AFTER_MS);
+        const t2 = setTimeout(() => {
+          if (!exited) proc.kill('SIGKILL');
+        }, SIGINT_AFTER_MS + SIGKILL_AFTER_MS);
+        await exitPromise;
+        clearTimeout(t1);
+        clearTimeout(t2);
+      })();
+      return stopping;
+    },
+    onExit(cb) {
+      if (exited) cb(exitCode);
+      else listeners.push(cb);
+    },
+  };
+}

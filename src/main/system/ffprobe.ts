@@ -15,10 +15,13 @@ export async function probeMedia(path: string): Promise<MediaInfo> {
   const p = JSON.parse(out) as Probe;
   if (!p.format || !p.streams) throw new Error(`ffprobe: fichier illisible (${path})`);
   const video = p.streams.find((s) => s.codec_type === 'video');
-  const duration = Number(p.format.duration);
+  const rawDuration = Number(p.format.duration);
+  const startSec = Number(p.format.start_time ?? 0) || 0;
+  // Un mkv écrit avec -copyts (timestamps d'époque) déclare une durée = date de fin absolue : on retire le début.
+  const duration = startSec > 1e9 && rawDuration >= startSec ? rawDuration - startSec : rawDuration;
   return {
     durationSec: Number.isFinite(duration) ? duration : 0,
-    startSec: Number(p.format.start_time ?? 0) || 0,
+    startSec,
     hasVideo: !!video,
     hasAudio: p.streams.some((s) => s.codec_type === 'audio'),
     width: video?.width ?? null,
