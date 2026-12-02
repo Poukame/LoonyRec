@@ -76,7 +76,9 @@ export function buildAssemblyArgs(i: AssemblyInput): string[] {
 
     if (screen && s.capture?.hasVideo && cap !== null) {
       let cur = `s${si}`;
-      graph.push(`[${cap}:v]trim=duration=${D},setpts=PTS-STARTPTS,fps=30[${cur}]`);
+      // Sans -copyts, ffmpeg recale l'entrée sur le début du fichier (flux le plus précoce) : on coupe
+      // sur cette origine commune (et non sur la première image du flux) pour garder la synchro A/V.
+      graph.push(`[${cap}:v]fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=${D},trim=end=${D}[${cur}]`);
       s.zones.forEach((zone, zi) => {
         const l = toLocalRect(zone, i.captureRect!);
         if (!l) return;
@@ -96,7 +98,7 @@ export function buildAssemblyArgs(i: AssemblyInput): string[] {
         : offset < 0 ? `trim=start=${num(-offset)},`
         : '';
       graph.push(
-        `[${cam}:v]${align}setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${D},` +
+        `[${cam}:v]setpts=PTS-STARTPTS,${align}setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration=${D},` +
         `trim=duration=${D},setpts=PTS-STARTPTS,fps=30,${scale}[${v}]`,
       );
     } else {
@@ -109,7 +111,7 @@ export function buildAssemblyArgs(i: AssemblyInput): string[] {
       const a = `a${si}`;
       if (s.capture?.hasAudio && cap !== null) {
         graph.push(
-          `[${cap}:a]atrim=duration=${D},asetpts=PTS-STARTPTS,apad=whole_dur=${D},` +
+          `[${cap}:a]aresample=async=1:first_pts=0,atrim=end=${D},apad=whole_dur=${D},` +
           `aformat=sample_rates=48000:channel_layouts=stereo[${a}]`,
         );
       } else {

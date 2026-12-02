@@ -8,7 +8,9 @@ import { toAssemblyInputs } from '../../src/main/assembly/inputs';
 import { runAssembly } from '../../src/main/assembly/run';
 import type { SessionJournal } from '../../src/main/session/store';
 import { probeMedia, type MediaInfo } from '../../src/main/system/ffprobe';
-import { frameAt, makeCapture, makeWebcam, psnr } from './helpers';
+import {
+  beepTime, findFont, flashTime, frameAt, makeCapture, makeFlashWebcam, makeSyncCapture, makeTextCapture, makeWebcam, psnr,
+} from './helpers';
 
 let dir: string;
 beforeAll(() => {
@@ -70,6 +72,79 @@ describe('assemblage (ffmpeg réel)', () => {
     const outside = psnr(a, b, { x: 0, y: 0, w: 90, h: 90 });
     expect(inZone).toBeLessThan(20);
     expect(outside).toBeGreaterThan(30);
+  }, T);
+
+  test('blur zone hides 14 px text', async (ctx) => {
+    const font = findFont();
+    if (!font) ctx.skip('aucune police .ttf dans /usr/share/fonts : drawtext impossible');
+    const zone = { x: 100, y: 100, w: 200, h: 100 };
+    const texts = {
+      a: ['mot de passe hunter2', 'carte 4111 2222 3333', 'iban FR76 3000 6000', 'code secret 918273', 'jean dupont paris'],
+      b: ['mot de passe retnuh7', 'carte 3333 2222 4111', 'iban FR67 6000 3000', 'code secret 372819', 'paul durand paris'],
+    };
+    const out: Record<string, string> = {};
+    let srcA = '';
+    for (const k of ['a', 'b'] as const) {
+      const src = join(dir, `text_${k}.mkv`);
+      makeTextCapture(src, font!, texts[k], { x: 104, y: 104 });
+      const input = mainInput({ w: 640, h: 360 }, [capSeg(src, 1.5, {
+        capture: { path: src, hasVideo: true, hasAudio: false, startSec: EPOCH, durationSec: 1.5 }, zones: [zone],
+      })], `text_${k}.mp4`);
+      expect(ffmpeg(buildAssemblyArgs(input))).toBe(0);
+      out[k] = join(dir, `text_${k}_out.png`);
+      frameAt(input.outPath, 1, out[k]);
+      if (k === 'a') {
+        srcA = join(dir, 'text_a_src.png');
+        frameAt(src, 1, srcA);
+      }
+    }
+    const vsSource = psnr(srcA, out.a, zone);
+    const aVsB = psnr(out.a, out.b, zone);
+    console.info(`[texte 14 px] PSNR zone/source = ${vsSource.toFixed(2)} dB ; zone A/zone B = ${aVsB.toFixed(2)} dB`);
+    expect(vsSource).toBeLessThan(20);
+    expect(aVsB).toBeGreaterThan(30);
+  }, T);
+
+  test.each([
+    ['audio starts 0.3 s after video', 0, 0.3],
+    ['audio starts 0.3 s before video', 0.3, 0],
+  ])('keeps lip-sync when %s', async (_name, videoStart, audioStart) => {
+    const src = join(dir, `sync_${videoStart}_${audioStart}.mkv`);
+    makeSyncCapture(src, { epoch: EPOCH, videoStart, audioStart, at: 1.5, dur: 3 });
+    const info = await probeMedia(src);
+    expect(info.startSec).toBeCloseTo(EPOCH, 3);
+    const input = mainInput({ w: 320, h: 240 }, [{
+      capture: { path: src, hasVideo: true, hasAudio: true, startSec: info.startSec, durationSec: info.durationSec },
+      webcam: null, zones: [],
+    }], `sync_${videoStart}_${audioStart}.mp4`);
+    expect(ffmpeg(buildAssemblyArgs(input))).toBe(0);
+    const flash = flashTime(input.outPath);
+    const beep = beepTime(input.outPath);
+    console.info(`[synchro ${_name}] flash ${flash.toFixed(3)} s, bip ${beep.toFixed(3)} s`);
+    expect(Math.abs(flash - beep)).toBeLessThan(0.05);
+    expect(Math.abs(flash - 1.5)).toBeLessThan(0.05);
+  }, T);
+
+  test('keeps lip-sync in the webcam output', async () => {
+    // Capture : vidéo à t0, audio à t0+0.3, bip à t0+1.5 ; webcam démarrée à t0+0.2, flash à t0+1.5.
+    const src = join(dir, 'sync_wc.mkv');
+    const cam = join(dir, 'sync_wc.webm');
+    makeSyncCapture(src, { epoch: EPOCH, videoStart: 0, audioStart: 0.3, at: 1.5, dur: 3 });
+    makeFlashWebcam(cam, 1.3, 2.8);
+    const info = await probeMedia(src);
+    const input: AssemblyInput = {
+      kind: 'webcam', mode: 'fullscreen', captureRect: { x: 0, y: 0, w: 320, h: 240 }, encoder: 'libx264',
+      outPath: join(dir, 'sync_wc_webcam.mp4'),
+      segments: [{
+        capture: { path: src, hasVideo: true, hasAudio: true, startSec: info.startSec, durationSec: info.durationSec },
+        webcam: { path: cam, startSec: EPOCH + 0.2, durationSec: 2.8, width: 320, height: 240 }, zones: [],
+      }],
+    };
+    expect(ffmpeg(buildAssemblyArgs(input))).toBe(0);
+    const flash = flashTime(input.outPath);
+    const beep = beepTime(input.outPath);
+    console.info(`[synchro webcam] flash ${flash.toFixed(3)} s, bip ${beep.toFixed(3)} s`);
+    expect(Math.abs(flash - beep)).toBeLessThan(0.05);
   }, T);
 
   test('scales 2560x1440 down to 1920x1080', async () => {
@@ -150,14 +225,16 @@ describe('assemblage (ffmpeg réel)', () => {
 
   test('toAssemblyInputs remuxes a file without duration', async () => {
     const sdir = mkdtempSync(join(dir, 'session-'));
-    makeCapture(join(sdir, 'capture_0.mkv'), { w: 320, h: 240, dur: 1 });
+    makeSyncCapture(join(sdir, 'capture_0.mkv'), { epoch: EPOCH, videoStart: 0, audioStart: 0, at: 0.5, dur: 1 });
     // Sonde simulant un fichier tronqué par un crash : durée absente sur l'original seulement.
     const probe = async (p: string): Promise<MediaInfo> => {
       const info = await probeMedia(p);
       return p.endsWith('capture_0.mkv') ? { ...info, durationSec: 0 } : info;
     };
-    const j = journal([{ index: 0, captureFile: 'capture_0.mkv', captureSpawnEpochMs: EPOCH * 1000, webcamFile: null, webcamStartEpochMs: null, zones: [] }]);
+    // Heure de spawn volontairement différente : startSec doit venir du fichier remuxé (-copyts).
+    const j = journal([{ index: 0, captureFile: 'capture_0.mkv', captureSpawnEpochMs: (EPOCH + 100) * 1000, webcamFile: null, webcamStartEpochMs: null, zones: [] }]);
     const { main } = await toAssemblyInputs(j, sdir, probe);
+    expect(main.segments[0].capture?.startSec).toBeCloseTo(EPOCH, 3);
     expect(main.segments).toHaveLength(1);
     expect(main.segments[0].capture?.path).toBe(join(sdir, 'capture_0.fixed.mkv'));
     expect(existsSync(join(sdir, 'capture_0.fixed.mkv'))).toBe(true);

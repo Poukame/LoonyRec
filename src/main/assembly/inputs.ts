@@ -8,9 +8,12 @@ import type { AssemblyInput, AssemblySegment } from './args';
 type Probe = (p: string) => Promise<MediaInfo>;
 export type Remux = (input: string, output: string) => Promise<void>;
 
-/** Réécrit le conteneur (sans réencodage) d'un fichier tronqué par un crash, pour retrouver sa durée. */
+/**
+ * Réécrit le conteneur (sans réencodage) d'un fichier tronqué par un crash, pour retrouver sa durée.
+ * -copyts conserve les horodatages d'époque (alignement webcam).
+ */
 export const remuxCopy: Remux = async (input, output) => {
-  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-c', 'copy', output], 120_000);
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-c', 'copy', '-copyts', output], 120_000);
 };
 
 /** `capture_0.mkv` → `capture_0.fixed.mkv` */

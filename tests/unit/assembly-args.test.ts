@@ -37,9 +37,11 @@ describe('buildAssemblyArgs', () => {
     const s = a.join(' ');
     expect(s).toContain('-i /s/capture_0.mkv -i /s/capture_1.mkv');
     expect(s).toContain('concat=n=2:v=1:a=1');
-    expect(s).toContain('[0:v]trim=duration=2,setpts=PTS-STARTPTS,fps=30');
-    expect(s).toContain('[1:v]trim=duration=1,setpts=PTS-STARTPTS,fps=30');
-    expect(s).toContain('[1:a]atrim=duration=1,asetpts=PTS-STARTPTS');
+    // Origine commune (début du fichier) : pas de remise à zéro par flux, sinon perte de synchro labiale.
+    expect(s).toContain('[0:v]fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=2,trim=end=2');
+    expect(s).toContain('[1:v]fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=1,trim=end=1');
+    expect(s).toContain('[1:a]aresample=async=1:first_pts=0,atrim=end=1,apad=whole_dur=1');
+    expect(s).not.toContain('PTS-STARTPTS');
     expect(s).toContain('-c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p');
     expect(s).toContain('-c:a aac -b:a 160k -movflags +faststart -progress pipe:1 -nostats -y /out/x.mp4');
     expect(a.at(-1)).toBe('/out/x.mp4');
@@ -82,9 +84,9 @@ describe('buildAssemblyArgs', () => {
     }));
     const s = a.join(' ');
     expect(s).toContain('-i /s/capture_0.mkv -i /s/webcam_0.webm');
-    expect(s).toContain('[1:v]tpad=start_duration=0.5:start_mode=clone,setpts=PTS-STARTPTS');
+    expect(s).toContain('[1:v]setpts=PTS-STARTPTS,tpad=start_duration=0.5:start_mode=clone,setpts=PTS-STARTPTS');
     expect(s).toContain('scale=1280:720');
-    expect(s).toContain('[0:a]atrim=duration=2');
+    expect(s).toContain('[0:a]aresample=async=1:first_pts=0,atrim=end=2');
   });
 
   test('webcam started early is trimmed at the start', () => {
@@ -92,7 +94,7 @@ describe('buildAssemblyArgs', () => {
       kind: 'webcam',
       segments: [seg({ webcam: { path: '/s/webcam_0.webm', startSec: 1_699_999_999.75, durationSec: 3 } })],
     })).join(' ');
-    expect(s).toContain('[1:v]trim=start=0.25,setpts=PTS-STARTPTS');
+    expect(s).toContain('[1:v]setpts=PTS-STARTPTS,trim=start=0.25,setpts=PTS-STARTPTS');
   });
 
   test('webcam native size made even', () =>
@@ -108,7 +110,7 @@ describe('buildAssemblyArgs', () => {
     })).join(' ');
     expect(s).toContain('[1:v]');
     expect(s).not.toContain('[0:v]');
-    expect(s).toContain('[0:a]atrim');
+    expect(s).toContain('[0:a]aresample=async=1:first_pts=0,atrim');
     expect(s).toContain('scale=1280:720');
   });
 
