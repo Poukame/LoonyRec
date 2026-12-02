@@ -10,10 +10,18 @@ const STDERR_KEEP = 4096;
 const SIGINT_AFTER_MS = 5000;
 const SIGKILL_AFTER_MS = 2000;
 
+function safeCall(cb: (code: number | null) => void, code: number | null): void {
+  try {
+    cb(code);
+  } catch (e) {
+    console.error('[capture] onExit a levé une exception :', e);
+  }
+}
+
 /** Lance ffmpeg ; stop() = 'q' sur stdin (arrêt propre), puis SIGINT, puis SIGKILL. */
-export function startCapture(args: string[]): CaptureHandle {
+export function startCapture(args: string[], bin = 'ffmpeg'): CaptureHandle {
   const spawnEpochMs = Date.now();
-  const proc = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  const proc = spawn(bin, args, { stdio: ['pipe', 'ignore', 'pipe'] });
   let stderr = '';
   let exited = false;
   let exitCode: number | null = null;
@@ -26,8 +34,8 @@ export function startCapture(args: string[]): CaptureHandle {
     exited = true;
     exitCode = code;
     if (code !== 0 && stderr) console.error(`[capture] ffmpeg terminé (code ${code}) : ${stderr.trim()}`);
-    for (const cb of listeners) cb(code);
     resolveExit();
+    for (const cb of listeners) safeCall(cb, code);
   };
 
   proc.stderr?.on('data', (d: Buffer) => {
@@ -36,7 +44,9 @@ export function startCapture(args: string[]): CaptureHandle {
   proc.stdin?.on('error', () => {});
   proc.on('error', (e) => {
     stderr = (stderr + String(e)).slice(-STDERR_KEEP);
-    finish(null);
+    // Terminal seulement si le process n'a jamais démarré ; sinon (ex. kill() raté) on attend 'close'.
+    if (proc.pid === undefined) finish(null);
+    else console.error(`[capture] erreur non fatale : ${String(e)}`);
   });
   proc.on('close', (code) => finish(code));
 
@@ -61,7 +71,7 @@ export function startCapture(args: string[]): CaptureHandle {
       return stopping;
     },
     onExit(cb) {
-      if (exited) cb(exitCode);
+      if (exited) safeCall(cb, exitCode);
       else listeners.push(cb);
     },
   };
