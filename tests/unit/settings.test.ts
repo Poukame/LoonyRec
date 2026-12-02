@@ -43,6 +43,15 @@ describe('settings', () => {
     expect(await loadSettings(join(d, 'bad.json'), '/d')).toEqual(defaultSettings('/d'));
     expect(await loadSettings(join(d, 'none.json'), '/d')).toEqual(defaultSettings('/d'));
   });
+  test('load falls back to defaults on wrong-shaped content', async () => {
+    const d = await tmp();
+    const def = defaultSettings('/d');
+    for (const c of ['null', '[]', '{"shortcuts":null}', '{"outputDir":5}', '{"last":{"mode":"bogus"}}', '{"last":"x"}', '{"singleScreenBar":"x"}']) {
+      const f = join(d, 'w.json');
+      await writeFile(f, c);
+      expect(await loadSettings(f, '/d'), c).toEqual(def);
+    }
+  });
   test('save then load roundtrip', async () => {
     const f = join(await tmp(), 's.json');
     const s = defaultSettings('/d'); s.outputDir = '/zz';

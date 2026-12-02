@@ -20,19 +20,30 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 function deepMerge<T>(base: T, over: unknown): T {
-  if (!isObject(base) || !isObject(over)) return (over === undefined ? base : over) as T;
-  const out: Record<string, unknown> = { ...base };
-  for (const k of Object.keys(over)) {
-    if (!(k in base)) continue;
-    out[k] = deepMerge((base as Record<string, unknown>)[k], over[k]);
+  if (over === undefined) return base;
+  if (base === null) {
+    // nullable leaf (cameraId, micName, displayId): accept null, string or number
+    return (over === null || typeof over === 'string' || typeof over === 'number' ? over : base) as T;
   }
-  return out as T;
+  if (isObject(base)) {
+    if (!isObject(over)) return base;
+    const out: Record<string, unknown> = { ...base };
+    for (const k of Object.keys(base)) out[k] = deepMerge((base as Record<string, unknown>)[k], over[k]);
+    return out as T;
+  }
+  return (typeof over === typeof base ? over : base) as T;
 }
+
+const MODES = ['fullscreen', 'window', 'zone', 'webcam'];
+const BARS = ['hidden', 'discreet'];
 
 export async function loadSettings(file: string, desktopDir: string): Promise<Settings> {
   const defaults = defaultSettings(desktopDir);
   try {
-    return deepMerge(defaults, JSON.parse(await readFile(file, 'utf8')));
+    const s = deepMerge(defaults, JSON.parse(await readFile(file, 'utf8')));
+    if (!MODES.includes(s.last.mode)) s.last.mode = defaults.last.mode;
+    if (!BARS.includes(s.singleScreenBar)) s.singleScreenBar = defaults.singleScreenBar;
+    return s;
   } catch {
     return defaults;
   }
