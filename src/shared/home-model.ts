@@ -15,6 +15,14 @@ export interface StartRequest {
   backgroundBlur: boolean;
 }
 
+/** Modification des réglages envoyée par le renderer (`last.bubble` n'en fait pas partie). */
+export interface SettingsPatch {
+  outputDir?: string;
+  shortcuts?: Partial<Shortcuts>;
+  singleScreenBar?: Settings['singleScreenBar'];
+  last?: Partial<Omit<Settings['last'], 'bubble'>>;
+}
+
 /** Résultat de saveSettings : `failedShortcuts` = refusés par le système. */
 export type SaveResult =
   | { ok: true }

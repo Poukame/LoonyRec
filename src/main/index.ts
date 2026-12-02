@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, globalShortcut, screen, session } from 'electron';
 import type { Rect, Shortcuts } from '../shared/types';
 import { SessionStore } from './session/store';
-import { loadSettings, saveSettings } from './settings';
+import { createSettingsService } from './settings-service';
 import { createBubbleWindow, type BubbleWindow } from './windows/bubble';
 import { createHomeWindow, toDisplayInfos } from './windows/home';
 import { createOverlayWindow } from './windows/overlay';
@@ -33,9 +33,13 @@ async function startBubbleDevPreview(): Promise<BubbleWindow> {
   return bubble;
 }
 
-/** Raccourcis que le système refuse : l'inscription est testée puis annulée (le vrai câblage arrive avec la Task 12). */
-function refusedShortcuts(s: Shortcuts): Array<keyof Shortcuts> {
-  return (Object.keys(s) as Array<keyof Shortcuts>).filter((k) => {
+/**
+ * Parmi `keys`, les raccourcis que le système refuse. Seuls les accélérateurs modifiés sont sondés
+ * (inscription puis retrait) ; un accélérateur déjà inscrit par l'application n'est jamais touché.
+ */
+function refusedShortcuts(s: Shortcuts, keys: Array<keyof Shortcuts>): Array<keyof Shortcuts> {
+  return keys.filter((k) => {
+    if (globalShortcut.isRegistered(s[k])) return false;
     try {
       const ok = globalShortcut.register(s[k], () => undefined);
       if (ok) globalShortcut.unregister(s[k]);
@@ -52,12 +56,13 @@ app.whenReady().then(async () => {
   });
   const settingsFile = join(app.getPath('userData'), 'settings.json');
   const desktopDir = app.getPath('desktop');
-  const settings = await loadSettings(settingsFile, desktopDir);
+  const settingsService = createSettingsService(settingsFile, desktopDir);
+  const settings = await settingsService.get();
   const store = new SessionStore(join(app.getPath('userData'), 'sessions'));
 
   const bubble = createBubbleWindow(settings.last.bubble, (g) => {
-    void loadSettings(settingsFile, desktopDir)
-      .then((s) => saveSettings(settingsFile, { ...s, last: { ...s.last, bubble: g } }))
+    // Seul écrivain de last.bubble, sur la même file que les enregistrements de l'accueil.
+    settingsService.update((cur) => ({ ...cur, last: { ...cur.last, bubble: g } }))
       .catch((e: unknown) => console.error('[bulle] enregistrement de la position :', e));
   });
   const overlay = createOverlayWindow(toDisplayInfos(screen.getAllDisplays()));
@@ -65,9 +70,10 @@ app.whenReady().then(async () => {
 
   // Stubs jusqu'à la Task 12 (contrôleur d'enregistrement).
   const home = createHomeWindow({
-    settingsFile, desktopDir, bubble, overlay, store,
+    settings: settingsService, bubble, overlay, store,
     zones: { get: () => zones, set: (z) => { zones = z; } },
     checkShortcuts: refusedShortcuts,
+    isActiveSession: () => false,   // Task 12 : id de la session en cours d'enregistrement
     startRecording: async (cfg) => { console.info('[stub] startRecording', { ...cfg, zone: cfg.zone }); },
     finalizeSession: async (id) => { console.info('[stub] finalizeSession', id); },
   });

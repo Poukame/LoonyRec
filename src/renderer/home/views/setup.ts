@@ -52,7 +52,6 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     errorBox.hidden = false;
     errorBox.textContent = message;
   };
-  let startBtn: HTMLButtonElement | null = null;
   let refreshStart: () => void = () => undefined;
 
   const refreshRecovery = (): void => {
@@ -87,11 +86,11 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     const cameraId = cameras.some((c) => c.deviceId === settings.last.cameraId) ? settings.last.cameraId : null;
     const micName = mics.some((m) => m.name === settings.last.micName) ? settings.last.micName : null;
     const displayId = defaultDisplayId(displays, settings.last.displayId);
-    settings = patchLast(settings, { cameraId, micName, displayId });
+    settings = patchLast(settings, { cameraId, micName, displayId });  // en mémoire seulement : écrit au premier changement
 
     const update = (patch: Partial<Settings['last']>): void => {
       settings = patchLast(settings, patch);
-      ctx.api.saveSettings(settings).then((r) => { if (!r.ok) showError(r.error); }, (e: unknown) => showError(e instanceof Error ? e.message : String(e)));
+      ctx.api.saveSettings({ last: patch }).then((r) => { if (!r.ok) showError(r.error); }, (e: unknown) => showError(e instanceof Error ? e.message : String(e)));
       refreshStart();
     };
 
@@ -173,7 +172,6 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
 
     const start = el('button', { type: 'button', class: 'primary start' },
       'Démarrer', el('small', {}, shortcutLabel(settings.shortcuts.startStop)));
-    startBtn = start;
     refreshStart = (): void => {
       start.disabled = ctx.recState() !== 'idle'
         || !canStart(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId });
@@ -212,7 +210,6 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       el('div', { class: 'footer' }, start,
         el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, 'Réglages')));
     if (settings.last.mode === 'window') void loadWindows();
-    void startBtn;
   }
 
   return { showError, onState: () => refreshStart() };

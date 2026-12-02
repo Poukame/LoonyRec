@@ -1,7 +1,7 @@
 // L'API `window.myloom` est exposée ici (tâches suivantes).
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
-import type { SaveResult, StartRequest, WindowInfo } from '../shared/home-model';
+import type { SaveResult, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
 import type { DisplayInfo, RecState, Rect, Settings } from '../shared/types';
 
 /** Répond aux requêtes main → renderer (voir requestRenderer côté main). */
@@ -58,7 +58,7 @@ const subscribe = <T>(channel: string, cb: (v: T) => void): void => {
 // Accueil : uniquement des invoke ciblés et des abonnements aux événements du contrôleur.
 const home = {
   getSettings: (): Promise<Settings> => invoke(IPC.homeGetSettings),
-  saveSettings: (s: Settings): Promise<SaveResult> => invoke(IPC.homeSaveSettings, s),
+  saveSettings: (patch: SettingsPatch): Promise<SaveResult> => invoke(IPC.homeSaveSettings, patch),
   listMics: (): Promise<MicInfo[]> => invoke(IPC.homeListMics),
   listDisplays: (): Promise<DisplayInfo[]> => invoke(IPC.homeListDisplays),
   listWindows: (): Promise<WindowInfo[]> => invoke(IPC.homeListWindows),

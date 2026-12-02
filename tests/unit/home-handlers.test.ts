@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,6 +7,7 @@ vi.mock('electron', () => ({ BrowserWindow: class {}, desktopCapturer: {}, dialo
 
 const { createHomeHandlers, toDisplayInfos, toWindowInfos } = await import('../../src/main/windows/home');
 const { defaultSettings } = await import('../../src/main/settings');
+const { createSettingsService } = await import('../../src/main/settings-service');
 
 let dir: string;
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'home-')); });
@@ -15,7 +16,7 @@ function setup(over: Record<string, unknown> = {}) {
   const calls: string[] = [];
   let zones = [{ x: 1, y: 2, w: 3, h: 4 }];
   const deps = {
-    settingsFile: join(dir, 'settings.json'), desktopDir: dir,
+    settings: createSettingsService(join(dir, 'settings.json'), dir),
     bubble: { setCamera: vi.fn(), setBackgroundBlur: vi.fn(), show: vi.fn(), hide: vi.fn() },
     overlay: {
       selectRegion: vi.fn(async () => ({ x: 0, y: 0, w: 5, h: 5 })),
@@ -23,11 +24,12 @@ function setup(over: Record<string, unknown> = {}) {
       showFrames: vi.fn((z: unknown[]) => { calls.push(`frames:${z.length}`); }),
     },
     store: {
-      listUnfinished: vi.fn(async () => [{ id: 'a', createdAt: 'x' }] as never),
+      listUnfinished: vi.fn(async () => [{ id: 'a', createdAt: 'x' }, { id: 'active', createdAt: 'y' }] as never),
       remove: vi.fn(async () => undefined),
     },
     zones: { get: () => zones, set: (z: typeof zones) => { zones = z; } },
     checkShortcuts: vi.fn(() => [] as never[]),
+    isActiveSession: vi.fn((id: string) => id === 'active'),
     startRecording: vi.fn(async () => undefined),
     finalizeSession: vi.fn(async () => undefined),
     ...over,
@@ -68,46 +70,87 @@ describe('home handlers', () => {
     await expect(h.finalizeSession('zz')).rejects.toThrow();
   });
 
-  test('saveSettings : écrit, puis refuse doublons, dossier invalide et raccourci pris', async () => {
+  test('listUnfinished et discard/finalize ignorent la session en cours', async () => {
+    const { h, deps } = setup();
+    expect((await h.listUnfinished()).map((j) => j.id)).toEqual(['a']);
+    await expect(h.discardSession('active')).rejects.toThrow(/inconnue/);
+    await expect(h.finalizeSession('active')).rejects.toThrow();
+    expect(deps.store.remove).not.toHaveBeenCalled();
+  });
+
+  const stored = async () => JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+
+  test('saveSettings : écrit un patch, puis refuse doublons, dossier invalide et raccourci pris', async () => {
     const { h, deps } = setup();
     const s = defaultSettings(dir);
-    expect(await h.saveSettings(s)).toEqual({ ok: true });
-    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).outputDir).toBe(dir);
+    expect(await h.saveSettings({ outputDir: dir, last: { mode: 'zone' } })).toEqual({ ok: true });
+    expect((await stored()).last.mode).toBe('zone');
 
-    const dup = { ...s, shortcuts: { ...s.shortcuts, blur: s.shortcuts.startStop } };
-    const r1 = await h.saveSettings(dup);
-    expect(r1.ok).toBe(false);
+    const r1 = await h.saveSettings({ shortcuts: { blur: s.shortcuts.startStop } });
     expect(!r1.ok && r1.failedShortcuts.sort()).toEqual(['blur', 'startStop']);
 
-    const badDir = await h.saveSettings({ ...s, outputDir: join(dir, 'nope') });
+    const badDir = await h.saveSettings({ outputDir: join(dir, 'nope') });
     expect(!badDir.ok && badDir.error).toMatch(/introuvable/);
 
     deps.checkShortcuts.mockReturnValueOnce(['blur'] as never);
-    const taken = await h.saveSettings({ ...s, shortcuts: { ...s.shortcuts, blur: 'Alt+F9' } });
+    const taken = await h.saveSettings({ shortcuts: { blur: 'Alt+F9' } });
     expect(taken).toEqual({ ok: false, error: 'Ce raccourci est déjà utilisé par une autre application', failedShortcuts: ['blur'] });
-    expect(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).shortcuts.blur).toBe(s.shortcuts.blur);
+    expect(deps.checkShortcuts).toHaveBeenLastCalledWith(expect.anything(), ['blur']);
+    expect((await stored()).shortcuts.blur).toBe(s.shortcuts.blur);
   });
 
-  test('saveSettings : les raccourcis inchangés ne sont pas revérifiés', async () => {
+  test('saveSettings : pas de revalidation du dossier ni des raccourcis pour un simple choix', async () => {
     const { h, deps } = setup();
-    await h.saveSettings(defaultSettings(dir));
-    await h.saveSettings({ ...defaultSettings(dir), last: { ...defaultSettings(dir).last, mode: 'zone' } });
+    const out = join(dir, 'videos');
+    await mkdir(out);
+    expect(await h.saveSettings({ outputDir: out })).toEqual({ ok: true });
+    await rm(out, { recursive: true });           // le dossier de sortie disparaît
+    expect(await h.saveSettings({ last: { systemAudio: true } })).toEqual({ ok: true });
     expect(deps.checkShortcuts).not.toHaveBeenCalled();
   });
 
-  test('saveSettings : des enregistrements simultanés se suivent et le dernier gagne', async () => {
-    const { h } = setup();
-    const s = defaultSettings(dir);
-    const modes = ['zone', 'window', 'webcam', 'fullscreen', 'zone'] as const;
-    const rs = await Promise.all(modes.map((mode) => h.saveSettings({ ...s, last: { ...s.last, mode } })));
-    expect(rs.every((r) => r.ok)).toBe(true);
-    expect((await h.getSettings()).last.mode).toBe('zone');
+  test('une écriture de la bulle entre la lecture et l\'enregistrement du renderer est conservée', async () => {
+    const { h, deps } = setup();
+    await h.saveSettings({ last: { mode: 'window' } });
+    // la bulle écrit sa géométrie (autre chemin d'écriture) ; le renderer n'envoie qu'un patch
+    await deps.settings.update((c) => ({ ...c, last: { ...c.last, bubble: { x: 7, y: 8, size: 300 } } }));
+    await h.saveSettings({ last: { systemAudio: true } });
+    const st = await stored();
+    expect(st.last.bubble).toEqual({ x: 7, y: 8, size: 300 });
+    expect(st.last.systemAudio).toBe(true);
+    expect(st.last.mode).toBe('window');
   });
 
-  test('saveSettings : rejette une forme invalide', async () => {
+  test('saveSettings : écritures simultanées (accueil + bulle) sérialisées, rien de perdu', async () => {
+    const { h, deps } = setup();
+    const writes = [
+      h.saveSettings({ last: { mode: 'zone' } }),
+      deps.settings.update((c) => ({ ...c, last: { ...c.last, bubble: { x: 1, y: 2, size: 150 } } })),
+      h.saveSettings({ last: { systemAudio: true } }),
+      h.saveSettings({ last: { mode: 'webcam' } }),
+    ];
+    await Promise.all(writes);
+    const st = await stored();
+    expect(st.last).toMatchObject({ mode: 'webcam', systemAudio: true, bubble: { x: 1, y: 2, size: 150 } });
+  });
+
+  test('saveSettings : patchs invalides refusés en français, clés inconnues ignorées', async () => {
     const { h } = setup();
-    expect((await h.saveSettings({ outputDir: 3 } as never)).ok).toBe(false);
-    await writeFile(join(dir, 'x'), '');
+    for (const bad of [
+      null, 'x', { last: { mode: 'plein' } }, { last: { bubble: { x: 'a' } , mode: 3 } }, { last: { systemAudio: 'oui' } },
+      { last: { cameraId: 5 } }, { last: { displayId: 'x' } }, { singleScreenBar: 'nope' }, { shortcuts: { blur: '' } },
+      { shortcuts: { blur: 4 } }, { outputDir: 'relatif' }, { outputDir: 3 },
+    ]) {
+      const r = await h.saveSettings(bad as never);
+      expect(r.ok, JSON.stringify(bad)).toBe(false);
+      expect(!r.ok && r.error).toMatch(/^Réglage invalide/);
+    }
+    expect(await h.saveSettings({ last: { mode: 'zone', bubble: { x: 99, y: 99, size: 9 }, evil: 1 }, extra: 1, __proto__: { x: 1 } } as never)).toEqual({ ok: true });
+    const st = await stored();
+    expect(st.last.bubble).toEqual({ x: 40, y: 40, size: 220 });   // jamais modifiable par un patch
+    expect(st.last.evil).toBeUndefined();
+    expect(st.extra).toBeUndefined();
+    expect(st.last.mode).toBe('zone');
   });
 });
 

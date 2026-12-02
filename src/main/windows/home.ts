@@ -2,10 +2,11 @@ import { join } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { BrowserWindow, desktopCapturer, dialog, screen, shell } from 'electron';
 import { IPC } from '../../shared/ipc';
-import { SHORTCUT_TAKEN, type SaveResult, type StartRequest, type WindowInfo } from '../../shared/home-model';
+import { SHORTCUT_TAKEN, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
-import { findDuplicateShortcuts, loadSettings, saveSettings, validateOutputDir } from '../settings';
+import { findDuplicateShortcuts, validateOutputDir } from '../settings';
+import { applyPatch, type SettingsService } from '../settings-service';
 import { defaultMicName, listMics, type AudioSource } from '../system/pactl';
 import { parseWindowSourceId } from '../system/x11';
 import type { BubbleWindow } from './bubble';
@@ -22,15 +23,16 @@ export interface HomeSystem {
 }
 
 export interface HomeDeps {
-  settingsFile: string;
-  desktopDir: string;
+  settings: SettingsService;
   bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'show' | 'hide'>;
   overlay: Pick<OverlayWindow, 'selectRegion' | 'editBlur' | 'showFrames'>;
   store: Pick<SessionStore, 'listUnfinished' | 'remove'>;
   /** Zones Blur courantes (propriété du contrôleur, Task 12) : elles persistent d'un enregistrement à l'autre. */
   zones: { get(): Rect[]; set(zones: Rect[]): void };
-  /** Les raccourcis que le système refuse (déjà pris par une autre application). */
-  checkShortcuts(s: Shortcuts): Array<keyof Shortcuts>;
+  /** Parmi `keys` (les raccourcis modifiés), ceux que le système refuse (déjà pris par une autre application). */
+  checkShortcuts(s: Shortcuts, keys: Array<keyof Shortcuts>): Array<keyof Shortcuts>;
+  /** La session en cours d'enregistrement : jamais proposée à la reprise. */
+  isActiveSession(id: string): boolean;
   startRecording(cfg: StartRequest): Promise<void>;
   finalizeSession(id: string): Promise<void>;
   system?: HomeSystem;
@@ -38,30 +40,28 @@ export interface HomeDeps {
 
 /** Les handlers invoke de l'accueil, indépendants d'Electron (testés unitairement). */
 export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
-  // Les enregistrements se suivent (saveSettings écrit via un fichier temporaire partagé) : jamais en parallèle.
-  let saving: Promise<unknown> = Promise.resolve();
-  const serialized = <T>(fn: () => Promise<T>): Promise<T> => {
-    const run = saving.catch(() => undefined).then(fn);
-    saving = run;
-    return run;
-  };
   return {
-    getSettings: (): Promise<Settings> => loadSettings(deps.settingsFile, deps.desktopDir),
+    getSettings: (): Promise<Settings> => deps.settings.get(),
 
-    saveSettings: (next: Settings): Promise<SaveResult> => serialized(async () => {
-      if (!isSettings(next)) return { ok: false, error: 'Réglages invalides.', failedShortcuts: [] };
+    /** Fusionne un patch whitelisté dans les réglages courants (lecture/écriture sérialisées avec la bulle). */
+    saveSettings: (patch: SettingsPatch): Promise<SaveResult> => deps.settings.transact<SaveResult>(async (cur) => {
+      const fail = (error: string, failedShortcuts: Array<keyof Shortcuts> = []): { next: null; result: SaveResult } =>
+        ({ next: null, result: { ok: false, error, failedShortcuts } });
+      const applied = applyPatch(cur, patch);
+      if (!applied.ok) return fail(applied.error);
+      const next = applied.settings;
       const dups = findDuplicateShortcuts(next.shortcuts);
-      if (dups.length > 0) return { ok: false, error: 'Deux actions ont le même raccourci.', failedShortcuts: dups };
-      const dirError = await validateOutputDir(next.outputDir);
-      if (dirError) return { ok: false, error: dirError, failedShortcuts: [] };
-      const current = await loadSettings(deps.settingsFile, deps.desktopDir);
-      const changed = (Object.keys(next.shortcuts) as Array<keyof Shortcuts>).filter((k) => next.shortcuts[k] !== current.shortcuts[k]);
-      if (changed.length > 0) {
-        const refused = deps.checkShortcuts(next.shortcuts).filter((k) => changed.includes(k));
-        if (refused.length > 0) return { ok: false, error: SHORTCUT_TAKEN, failedShortcuts: refused };
+      if (dups.length > 0) return fail('Deux actions ont le même raccourci.', dups);
+      if (next.outputDir !== cur.outputDir) {
+        const dirError = await validateOutputDir(next.outputDir);
+        if (dirError) return fail(dirError);
       }
-      await saveSettings(deps.settingsFile, next);
-      return { ok: true };
+      const changed = (Object.keys(next.shortcuts) as Array<keyof Shortcuts>).filter((k) => next.shortcuts[k] !== cur.shortcuts[k]);
+      if (changed.length > 0) {
+        const refused = deps.checkShortcuts(next.shortcuts, changed);
+        if (refused.length > 0) return fail(SHORTCUT_TAKEN, refused);
+      }
+      return { next, result: { ok: true } };
     }),
 
     /** Rejette si pactl échoue : le renderer affiche alors une liste vide (« Aucun micro »). */
@@ -73,8 +73,7 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     listWindows: (): Promise<WindowInfo[]> => system.listWindows(),
 
     async pickOutputDir(): Promise<string | null> {
-      const current = (await loadSettings(deps.settingsFile, deps.desktopDir)).outputDir;
-      return system.pickDirectory(current);
+      return system.pickDirectory((await deps.settings.get()).outputDir);
     },
 
     selectZone: (): Promise<Rect | null> => deps.overlay.selectRegion(),
@@ -100,22 +99,19 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     async discardSession(id: string): Promise<void> {
       await deps.store.remove(await knownId(deps, id));
     },
-    listUnfinished: (): Promise<SessionJournal[]> => deps.store.listUnfinished(),
+    listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
   };
 }
 
-async function knownId(deps: HomeDeps, id: string): Promise<string> {
-  const found = (await deps.store.listUnfinished()).find((j) => j.id === id);
-  if (!found) throw new Error(`Session inconnue : ${String(id)}`);
-  return found.id;
+async function unfinished(deps: HomeDeps): Promise<SessionJournal[]> {
+  return (await deps.store.listUnfinished()).filter((j) => !deps.isActiveSession(j.id));
 }
 
-function isSettings(s: unknown): s is Settings {
-  const o = s as Settings | null;
-  return !!o && typeof o.outputDir === 'string' && !!o.shortcuts && typeof o.shortcuts.startStop === 'string'
-    && typeof o.shortcuts.pauseResume === 'string' && typeof o.shortcuts.blur === 'string'
-    && (o.singleScreenBar === 'hidden' || o.singleScreenBar === 'discreet') && !!o.last && typeof o.last === 'object';
+async function knownId(deps: HomeDeps, id: string): Promise<string> {
+  const found = (await unfinished(deps)).find((j) => j.id === id);
+  if (!found) throw new Error(`Session inconnue : ${String(id)}`);
+  return found.id;
 }
 
 interface DisplayLike { id: number; label: string; internal?: boolean; bounds: { x: number; y: number; width: number; height: number } }
@@ -190,7 +186,7 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   const h = createHomeHandlers(deps, deps.system ?? electronSystem());
   const ipc = win.webContents.ipc;
   ipc.handle(IPC.homeGetSettings, () => h.getSettings());
-  ipc.handle(IPC.homeSaveSettings, (_e, s: Settings) => h.saveSettings(s));
+  ipc.handle(IPC.homeSaveSettings, (_e, p: SettingsPatch) => h.saveSettings(p));
   ipc.handle(IPC.homeListMics, () => h.listMics());
   ipc.handle(IPC.homeListDisplays, () => h.listDisplays());
   ipc.handle(IPC.homeListWindows, () => h.listWindows());

@@ -70,10 +70,11 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
       on: {
         click: () => {
           save.disabled = true;
-          ctx.api.saveSettings(draft).then((r) => {
+          ctx.api.saveSettings({ outputDir: draft.outputDir, shortcuts: draft.shortcuts, singleScreenBar: draft.singleScreenBar }).then((r) => {
             if (r.ok) { ctx.close(); return; }
             for (const f of Object.keys(errors) as Array<keyof Shortcuts>) delete errors[f];
-            for (const k of r.failedShortcuts) errors[k] = r.error === SHORTCUT_TAKEN ? SHORTCUT_TAKEN : `Déjà utilisé pour « ${SHORTCUT_NAMES[k]} »`;
+            const dupMsgs = duplicateMessages(findDuplicateShortcuts(draft.shortcuts), draft.shortcuts);
+            for (const k of r.failedShortcuts) errors[k] = r.error === SHORTCUT_TAKEN ? SHORTCUT_TAKEN : (dupMsgs[k] ?? r.error);
             formError = r.failedShortcuts.length === 0 ? r.error : '';
             draw();
           }, (e: unknown) => { formError = e instanceof Error ? e.message : String(e); draw(); });
