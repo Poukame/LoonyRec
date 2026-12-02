@@ -1,0 +1,17 @@
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Size { w: number; h: number }
+export type CaptureMode = 'fullscreen' | 'window' | 'zone' | 'webcam';
+export type CaptureEncoder = 'h264_vaapi' | 'libx264';
+export type RecState = 'idle' | 'countdown' | 'recording' | 'paused' | 'blurEditing' | 'assembling';
+export interface Shortcuts { startStop: string; pauseResume: string; blur: string }
+export interface Settings {
+  outputDir: string;
+  shortcuts: Shortcuts;
+  singleScreenBar: 'hidden' | 'discreet';
+  last: {
+    cameraId: string | null; micName: string | null; systemAudio: boolean;
+    mode: CaptureMode; displayId: number | null;
+    bubble: { x: number; y: number; size: number }; backgroundBlur: boolean;
+  };
+}
+export interface DisplayInfo { id: number; bounds: Rect; internal: boolean; label: string }
