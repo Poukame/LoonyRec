@@ -20,6 +20,29 @@ export const IPC = {
   overlaySelected: 'overlay:selected',
   /** overlay → main : `{ seq, zones }` (coordonnées page). */
   overlayBlurDone: 'overlay:blur-done',
+
+  // Accueil : renderer → main (invoke)
+  homeGetSettings: 'home:get-settings',
+  homeSaveSettings: 'home:save-settings',
+  homeListMics: 'home:list-mics',
+  homeListDisplays: 'home:list-displays',
+  homeListWindows: 'home:list-windows',
+  homePickOutputDir: 'home:pick-output-dir',
+  homeSelectZone: 'home:select-zone',
+  homeEditBlur: 'home:edit-blur',
+  homeGetZones: 'home:get-zones',
+  homeSetCamera: 'home:set-camera',
+  homeSetBackgroundBlur: 'home:set-background-blur',
+  homeStartRecording: 'home:start-recording',
+  homeFinalizeSession: 'home:finalize-session',
+  homeDiscardSession: 'home:discard-session',
+  homeListUnfinished: 'home:list-unfinished',
+  homeOpenFolder: 'home:open-folder',
+  // Accueil : main → renderer (événements émis par le contrôleur, Task 12)
+  homeState: 'home:state',
+  homeProgress: 'home:progress',
+  homeDone: 'home:done',
+  homeError: 'home:error',
 } as const;
 
 /** Requête main → renderer. */

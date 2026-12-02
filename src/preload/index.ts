@@ -1,7 +1,8 @@
 // L'API `window.myloom` est exposée ici (tâches suivantes).
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
-import type { Rect } from '../shared/types';
+import type { SaveResult, StartRequest, WindowInfo } from '../shared/home-model';
+import type { DisplayInfo, RecState, Rect, Settings } from '../shared/types';
 
 /** Répond aux requêtes main → renderer (voir requestRenderer côté main). */
 function handleRequest<P, R>(channel: string, handler: (payload: P) => Promise<R>): void {
@@ -45,7 +46,40 @@ const overlay = {
   blurDone: (seq: number, zones: Rect[]): void => ipcRenderer.send(IPC.overlayBlurDone, { seq, zones }),
 };
 
-const api = { bubble, overlay };
+type MicInfo = { name: string; label: string; isDefault: boolean };
+type UnfinishedSession = { id: string; createdAt: string };
+type DoneInfo = { mainPath: string; webcamPath: string | null };
+
+const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> => ipcRenderer.invoke(channel, ...args) as Promise<T>;
+const subscribe = <T>(channel: string, cb: (v: T) => void): void => {
+  ipcRenderer.on(channel, (_e, v: T) => cb(v));
+};
+
+// Accueil : uniquement des invoke ciblés et des abonnements aux événements du contrôleur.
+const home = {
+  getSettings: (): Promise<Settings> => invoke(IPC.homeGetSettings),
+  saveSettings: (s: Settings): Promise<SaveResult> => invoke(IPC.homeSaveSettings, s),
+  listMics: (): Promise<MicInfo[]> => invoke(IPC.homeListMics),
+  listDisplays: (): Promise<DisplayInfo[]> => invoke(IPC.homeListDisplays),
+  listWindows: (): Promise<WindowInfo[]> => invoke(IPC.homeListWindows),
+  pickOutputDir: (): Promise<string | null> => invoke(IPC.homePickOutputDir),
+  selectZone: (): Promise<Rect | null> => invoke(IPC.homeSelectZone),
+  editBlur: (): Promise<Rect[]> => invoke(IPC.homeEditBlur),
+  getZones: (): Promise<Rect[]> => invoke(IPC.homeGetZones),
+  setCamera: (deviceId: string | null): Promise<void> => invoke(IPC.homeSetCamera, deviceId),
+  setBackgroundBlur: (on: boolean): Promise<void> => invoke(IPC.homeSetBackgroundBlur, on),
+  startRecording: (cfg: StartRequest): Promise<void> => invoke(IPC.homeStartRecording, cfg),
+  finalizeSession: (id: string): Promise<void> => invoke(IPC.homeFinalizeSession, id),
+  discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),
+  listUnfinished: (): Promise<UnfinishedSession[]> => invoke(IPC.homeListUnfinished),
+  openFolder: (path: string): Promise<void> => invoke(IPC.homeOpenFolder, path),
+  onState: (cb: (s: RecState) => void): void => subscribe(IPC.homeState, cb),
+  onProgress: (cb: (ratio: number) => void): void => subscribe(IPC.homeProgress, cb),
+  onDone: (cb: (r: DoneInfo) => void): void => subscribe(IPC.homeDone, cb),
+  onError: (cb: (message: string) => void): void => subscribe(IPC.homeError, cb),
+};
+
+const api = { bubble, overlay, home };
 export type MyLoomApi = typeof api;
 
 declare global {

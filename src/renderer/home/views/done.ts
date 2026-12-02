@@ -1,0 +1,30 @@
+import { el } from '../dom';
+import { fileName } from '../../../shared/home-model';
+
+export interface DoneCtx {
+  api: Window['myloom']['home'];
+  result: { mainPath: string; webcamPath: string | null };
+  again(): void;
+}
+
+export function mountDone(root: HTMLElement, ctx: DoneCtx): void {
+  const err = el('p', { class: 'banner error', role: 'alert', hidden: true });
+  root.append(el('section', { class: 'view center' },
+    el('h1', {}, 'Vidéo prête'),
+    el('p', { class: 'filename' }, fileName(ctx.result.mainPath)),
+    ctx.result.webcamPath ? el('p', { class: 'filename muted' }, fileName(ctx.result.webcamPath)) : null,
+    err,
+    el('div', { class: 'actions' },
+      el('button', {
+        type: 'button', class: 'secondary',
+        on: {
+          click: () => {
+            ctx.api.openFolder(ctx.result.mainPath).catch((e: unknown) => {
+              err.hidden = false;
+              err.textContent = e instanceof Error ? e.message : String(e);
+            });
+          },
+        },
+      }, 'Ouvrir le dossier'),
+      el('button', { type: 'button', class: 'primary', on: { click: ctx.again } }, 'Nouvel enregistrement'))));
+}
