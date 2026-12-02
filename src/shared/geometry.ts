@@ -40,8 +40,18 @@ export function toLocalRect(zone: Rect, capture: Rect): Rect | null {
     { x: left, y: top, w: right - left, h: bottom - top },
     { x: 0, y: 0, w: capture.w, h: capture.h }
   )
-  if (!clipped || clipped.w < 8 || clipped.h < 8) return null
-  return clipped
+  if (!clipped) return null
+  // Never drop a drawn zone that merely touches the edge: grow inward to 8 px.
+  let { x, y, w, h } = clipped
+  if (w < 8) {
+    w = Math.min(8, capture.w)
+    x = Math.max(0, Math.min(x, capture.w - w))
+  }
+  if (h < 8) {
+    h = Math.min(8, capture.h)
+    y = Math.max(0, Math.min(y, capture.h - h))
+  }
+  return { x, y, w, h }
 }
 
 export function fitWithin1080(w: number, h: number): Size {
