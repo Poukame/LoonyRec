@@ -34,6 +34,23 @@ describe('SessionStore', () => {
     expect(disk.segments).toHaveLength(5);
   });
 
+  it('throwing mutate rejects, leaves disk unchanged, and later updates work', async () => {
+    const j = await store.create(init);
+    const file = join(store.dir(j.id), 'journal.json');
+    const before = await readFile(file, 'utf8');
+    await expect(store.update(j.id, () => { throw new Error('x'); })).rejects.toThrow('x');
+    expect(await readFile(file, 'utf8')).toBe(before);
+    const u = await store.update(j.id, (x) => { x.segments.push(seg); });
+    expect(u.segments).toHaveLength(1);
+  });
+
+  it('listUnfinished skips journals without string id/createdAt', async () => {
+    const a = await store.create(init);
+    await mkdir(join(root, 'weird'));
+    await writeFile(join(root, 'weird', 'journal.json'), JSON.stringify({ version: 1, status: 'recording' }));
+    expect((await store.listUnfinished()).map((j) => j.id)).toEqual([a.id]);
+  });
+
   it('update rejects unknown id', async () => {
     await expect(store.update('nope', () => {})).rejects.toThrow(/nope/);
   });
@@ -46,6 +63,9 @@ describe('SessionStore', () => {
     await store.update(c.id, (x) => { x.status = 'finalized'; });
     const ids = (await store.listUnfinished()).map((j) => j.id).sort();
     expect(ids).toEqual([a.id, b.id].sort());
+    const ordered = await store.listUnfinished();
+    const times = ordered.map((j) => j.createdAt);
+    expect(times).toEqual([...times].sort());
   });
 
   it('listUnfinished skips corrupt journal and missing root', async () => {

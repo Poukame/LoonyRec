@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { outputBaseName } from '../settings';
@@ -78,7 +78,7 @@ export class SessionStore {
     for (const name of names) {
       try {
         const j = JSON.parse(await readFile(join(this.root, name, JOURNAL), 'utf8')) as SessionJournal;
-        if (j && j.version === 1 && j.status !== 'finalized') out.push(j);
+        if (j && j.version === 1 && typeof j.id === 'string' && typeof j.createdAt === 'string' && j.status !== 'finalized') out.push(j);
       } catch { /* unreadable journal: skip */ }
     }
     return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -91,7 +91,20 @@ export class SessionStore {
   private async write(journal: SessionJournal): Promise<void> {
     const file = join(this.dir(journal.id), JOURNAL);
     const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(journal, null, 2));
+    const fh = await open(tmp, 'w');
+    try {
+      await fh.writeFile(JSON.stringify(journal, null, 2));
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
     await rename(tmp, file);
+    try {
+      const dh = await open(this.dir(journal.id), 'r');
+      try { await dh.sync(); } finally { await dh.close(); }
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== 'EISDIR' && code !== 'EINVAL' && code !== 'EPERM') throw e;
+    }
   }
 }
