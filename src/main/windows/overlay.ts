@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { BrowserWindow, globalShortcut, screen } from 'electron';
-import { isDrawableZone, pageToScreen, screenToPage, unionRect, type Point } from '../../shared/geometry';
+import { intersect, isDrawableZone, pageToScreen, screenToPage, unionRect } from '../../shared/geometry';
 import { IPC, type OverlayView } from '../../shared/ipc';
 import type { DisplayInfo, Rect } from '../../shared/types';
 
@@ -55,9 +55,11 @@ export function createCountdown(steps: { digit(n: number): void; finish(): void 
 export type Presentation = 'hidden' | 'passive' | 'interactive';
 
 export interface OverlayCoreDeps {
-  origin: Point;                                   // coin haut-gauche de la fenêtre, en coordonnées écran
+  bounds: Rect;                                    // rectangle de la fenêtre (union des écrans), coordonnées écran
   send(view: OverlayView): void;
   present(p: Presentation): void;
+  /** Recharge la page après la perte du renderer ; true une fois prête à recevoir une vue. */
+  reload(): Promise<boolean>;
   displayUnderCursor(): Rect;
   primaryDisplay(): Rect;
   escapeKey: { register(onEscape: () => void): void; unregister(): void };
@@ -67,7 +69,8 @@ export interface OverlayCoreDeps {
 export interface OverlayCore extends OverlayWindow {
   onSelected(msg: unknown): void;                  // { seq, rect } du renderer
   onBlurDone(msg: unknown): void;                  // { seq, zones } du renderer
-  abort(): void;                                   // renderer perdu / fenêtre fermée : rien ne reste en attente
+  rendererGone(): void;                            // renderer perdu : valeur neutre, fenêtre masquée, rechargement au prochain appel
+  dispose(): void;                                 // fenêtre fermée : tout appel se résout aussitôt avec sa valeur neutre
 }
 
 type Active =
@@ -92,8 +95,29 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
   let frames: Rect[] = [];      // coordonnées écran
   let active: Active | null = null;
   let seq = 0;
-  const toPage = (r: Rect): Rect => screenToPage(r, deps.origin);
-  const toScreen = (r: Rect): Rect => pageToScreen(r, deps.origin);
+  let disposed = false;
+  let rendererLost = false;
+  let reloading: Promise<boolean> | null = null;
+  const origin = { x: deps.bounds.x, y: deps.bounds.y };
+  const toPage = (r: Rect): Rect => screenToPage(r, origin);
+
+  /** Réponse du renderer (page) → rectangle écran limité à la fenêtre ; null si invalide ou < 8×8. */
+  const toScreenZone = (v: unknown): Rect | null => {
+    const r = parseRect(v);
+    const clipped = r && intersect(pageToScreen(r, origin), deps.bounds);
+    return clipped && isDrawableZone(clipped) ? clipped : null;
+  };
+
+  /** Exécute `ready` dès que le renderer peut recevoir une vue (après rechargement s'il a été perdu). */
+  const whenRenderer = (ready: () => void, failed: () => void): void => {
+    if (!rendererLost) { ready(); return; }
+    reloading ??= deps.reload().catch(() => false).then((ok) => {
+      reloading = null;
+      if (ok) rendererLost = false;
+      return ok;
+    });
+    void reloading.then((ok) => (ok && !disposed ? ready() : failed()));
+  };
 
   /** Termine le mode en cours avec sa valeur neutre (Échap / zones d'origine / annulé). */
   const endActive = (): void => {
@@ -105,44 +129,67 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
     else a.cancel();
   };
 
-  const showPassive = (): void => {
-    seq++;
-    if (frames.length > 0) {
-      deps.send({ mode: 'frames', seq, zones: frames.map(toPage) });
-      deps.present('passive');
-    } else {
-      deps.send({ mode: 'hidden', seq });
-      deps.present('hidden');
-    }
-  };
-
-  const hide = (): void => {
-    endActive();
+  const sendHidden = (): void => {
     seq++;
     deps.send({ mode: 'hidden', seq });
     deps.present('hidden');
   };
 
+  const showPassive = (): void => {
+    if (disposed) return;
+    if (frames.length === 0 || rendererLost) {
+      sendHidden();
+      // Page à recharger avant d'afficher des cadres : jamais de fenêtre visible sur une page morte.
+      if (frames.length > 0) whenRenderer(() => { if (!active) showPassive(); }, () => {});
+      return;
+    }
+    seq++;
+    deps.send({ mode: 'frames', seq, zones: frames.map(toPage) });
+    deps.present('passive');
+  };
+
+  /** Démarre un mode interactif : enregistré tout de suite (hide/rendererGone le résolvent), affiché quand la page est prête. */
+  const startInteractive = <T>(make: (s: number, resolve: (v: T) => void) => Active, view: (s: number) => OverlayView, neutral: T): Promise<T> => {
+    endActive();
+    if (disposed) return Promise.resolve(neutral);
+    const s = ++seq;
+    return new Promise<T>((resolve) => {
+      const entry = make(s, resolve);
+      active = entry;
+      whenRenderer(() => {
+        if (active !== entry) return;
+        deps.send(view(s));
+        deps.present('interactive');
+      }, () => {
+        if (active !== entry) return;
+        active = null;
+        resolve(neutral);
+      });
+    });
+  };
+
+  const hide = (): void => {
+    endActive();
+    if (disposed) return;
+    sendHidden();
+  };
+
   return {
     selectRegion() {
-      endActive();
-      const s = ++seq;
-      return new Promise<Rect | null>((resolve) => {
-        active = { kind: 'select', seq: s, resolve };
-        deps.send({ mode: 'select', seq: s });
-        deps.present('interactive');
-      });
+      return startInteractive<Rect | null>(
+        (s, resolve) => ({ kind: 'select', seq: s, resolve }),
+        (s) => ({ mode: 'select', seq: s }),
+        null
+      );
     },
 
     editBlur(zones) {
-      endActive();
-      const s = ++seq;
       const initial = zones.map((z) => ({ ...z }));
-      return new Promise<Rect[]>((resolve) => {
-        active = { kind: 'blur', seq: s, initial, resolve };
-        deps.send({ mode: 'blur', seq: s, zones: copyZones(zones).map(toPage), banner: toPage(deps.displayUnderCursor()) });
-        deps.present('interactive');
-      });
+      return startInteractive<Rect[]>(
+        (s, resolve) => ({ kind: 'blur', seq: s, initial, resolve }),
+        (s) => ({ mode: 'blur', seq: s, zones: copyZones(zones).map(toPage), banner: toPage(deps.displayUnderCursor()) }),
+        initial
+      );
     },
 
     showFrames(zones) {
@@ -153,35 +200,60 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
 
     countdown(target) {
       endActive();
+      if (disposed) return Promise.resolve(false);
       const area = target ?? deps.primaryDisplay();
       const center = toPage({ x: Math.round(area.x + area.w / 2), y: Math.round(area.y + area.h / 2), w: 0, h: 0 });
       const s = ++seq;
-      let entry: Extract<Active, { kind: 'countdown' }> | null = null;
-      const leave = (): void => {
-        deps.escapeKey.unregister();
-        if (active === entry) active = null;
-      };
-      const c = createCountdown({
-        digit(n) {
-          deps.send({ mode: 'countdown', seq: s, zones: frames.map(toPage), digit: n, center: { x: center.x, y: center.y } });
-          deps.present('passive');
-        },
-        finish() {
-          leave();
-          showPassive(); // chiffre retiré de l'écran avant la résolution
-        },
-      }, deps.timers);
-      entry = {
-        kind: 'countdown', seq: s,
-        cancel() { leave(); c.cancel(); },
-      };
-      active = entry;
-      deps.escapeKey.register(() => {
-        if (active !== entry) return;
-        entry!.cancel();
-        showPassive();
+      return new Promise<boolean>((resolve) => {
+        let c: ReturnType<typeof createCountdown> | null = null;
+        let escapeHeld = false;
+        const releaseEscape = (): void => {
+          if (escapeHeld) deps.escapeKey.unregister();
+          escapeHeld = false;
+        };
+        // Reste le mode actif jusqu'à la résolution (y compris les 150 ms après le dernier chiffre),
+        // pour que hide()/rendererGone() pendant ce délai donnent false.
+        const entry: Active = {
+          kind: 'countdown', seq: s,
+          cancel() {
+            releaseEscape();
+            if (active === entry) active = null;
+            if (c) c.cancel();
+            else resolve(false);
+          },
+        };
+        active = entry;
+        whenRenderer(() => {
+          if (active !== entry) return;
+          escapeHeld = true;
+          deps.escapeKey.register(() => {
+            if (active !== entry) return;
+            entry.cancel();
+            showPassive();
+          });
+          c = createCountdown({
+            digit(n) {
+              deps.send({ mode: 'countdown', seq: s, zones: frames.map(toPage), digit: n, center: { x: center.x, y: center.y } });
+              deps.present('passive');
+            },
+            finish() {
+              releaseEscape();
+              showPassive(); // chiffre retiré de l'écran avant la résolution
+            },
+          }, deps.timers);
+          void c.done.then((go) => {
+            if (go && active === entry) {
+              active = null;
+              showPassive(); // cadres éventuellement modifiés pendant le délai
+            }
+            resolve(go);
+          });
+        }, () => {
+          if (active !== entry) return;
+          active = null;
+          resolve(false);
+        });
       });
-      return c.done;
     },
 
     hide,
@@ -193,9 +265,8 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
       if (s !== a.seq) return;
       let result: Rect | null = null;
       if (rect !== null) {
-        const r = parseRect(rect);
-        if (!r || !isDrawableZone(r)) return; // réponse invalide : on attend une vraie sélection ou Échap
-        result = toScreen(r);
+        result = toScreenZone(rect);
+        if (!result) return; // réponse invalide ou < 8×8 dans la fenêtre : on attend une vraie sélection ou Échap
       }
       active = null;
       showPassive();
@@ -207,19 +278,27 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
       if (!a || a.kind !== 'blur' || typeof msg !== 'object' || msg === null) return;
       const { seq: s, zones } = msg as { seq?: unknown; zones?: unknown };
       if (s !== a.seq || !Array.isArray(zones)) return;
-      const result = zones.map(parseRect).filter((r): r is Rect => r !== null && isDrawableZone(r)).map(toScreen);
+      const result = zones.map(toScreenZone).filter((r): r is Rect => r !== null);
       active = null;
       showPassive();
       a.resolve(result);
     },
 
-    abort() {
+    rendererGone() {
+      if (disposed) return;
+      rendererLost = true;
+      hide(); // la fenêtre ne doit pas rester visible (et capturer la souris) sur une page morte
+    },
+
+    dispose() {
+      disposed = true;
       endActive();
     },
   };
 }
 
 const ESCAPE = 'Escape';
+const RELOAD_TIMEOUT_MS = 10_000;
 
 export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
   const bounds = unionRect(displays.map((d) => d.bounds));
@@ -242,11 +321,25 @@ export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
-  if (process.env['ELECTRON_RENDERER_URL']) {
-    void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/overlay/index.html`);
-  } else {
-    void win.loadFile(join(__dirname, '../renderer/overlay/index.html'));
-  }
+  const load = (): Promise<void> => (process.env['ELECTRON_RENDERER_URL']
+    ? win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/overlay/index.html`)
+    : win.loadFile(join(__dirname, '../renderer/overlay/index.html')));
+  load().catch((e: unknown) => console.error('[overlay] chargement de la page :', e));
+
+  /** Recharge la page après la perte du renderer ; false si le chargement échoue ou dépasse RELOAD_TIMEOUT_MS. */
+  const reload = (): Promise<boolean> => {
+    if (win.isDestroyed()) return Promise.resolve(false);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<boolean>((r) => { timer = setTimeout(() => r(false), RELOAD_TIMEOUT_MS); });
+    const loaded = load().then(() => true, (e: unknown) => {
+      console.error('[overlay] rechargement de la page :', e);
+      return false;
+    });
+    return Promise.race([loaded, timeout]).then((ok) => {
+      clearTimeout(timer);
+      return ok && !win.isDestroyed();
+    });
+  };
 
   // La dernière vue est renvoyée au chargement (un envoi avant la fin du chargement est perdu).
   let lastView: OverlayView = { mode: 'hidden', seq: 0 };
@@ -278,12 +371,13 @@ export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
 
   let escapeRegistered = false;
   const core = createOverlayCore({
-    origin: { x: bounds.x, y: bounds.y },
+    bounds,
     send(view) {
       lastView = view;
       if (!win.isDestroyed()) win.webContents.send(IPC.overlayView, view);
     },
     present,
+    reload,
     displayUnderCursor: () => {
       const b = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;
       return { x: b.x, y: b.y, w: b.width, h: b.height };
@@ -312,9 +406,9 @@ export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
   win.webContents.ipc.on(IPC.overlayBlurDone, (_e, msg: unknown) => core.onBlurDone(msg));
   win.webContents.on('render-process-gone', () => {
     console.error('[overlay] processus de rendu perdu');
-    core.abort();
+    core.rendererGone();
   });
-  win.on('closed', () => core.abort());
+  win.on('closed', () => core.dispose());
 
   return {
     selectRegion: () => core.selectRegion(),

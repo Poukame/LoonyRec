@@ -5,6 +5,12 @@ vi.mock('electron', () => ({ BrowserWindow: class {}, globalShortcut: {}, screen
 
 const { createCountdown, createOverlayCore } = await import('../../src/main/windows/overlay');
 
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
 const timers = { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms), clearTimeout: (h: unknown) => clearTimeout(h as never) };
 const flush = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
 
@@ -53,12 +59,13 @@ describe('createCountdown', () => {
   });
 });
 
-function setup(origin = { x: -1920, y: 0 }) {
+function setup(bounds = { x: -1920, y: 0, w: 3840, h: 1080 }) {
   const views: OverlayView[] = [];
   const presents: string[] = [];
   let onEscape: (() => void) | null = null;
   const deps = {
-    origin,
+    bounds,
+    reload: vi.fn(async () => true),
     send: vi.fn((v: OverlayView) => { views.push(v); }),
     present: vi.fn((p: string) => { presents.push(p); }),
     displayUnderCursor: vi.fn(() => ({ x: 0, y: 0, w: 1920, h: 1080 })),
@@ -205,7 +212,7 @@ describe('createOverlayCore', () => {
   });
 
   test('countdown without target is centred on the primary display; Escape resolves false', async () => {
-    const t = setup({ x: 0, y: 0 });
+    const t = setup({ x: 0, y: 0, w: 3840, h: 1080 });
     t.deps.primaryDisplay.mockReturnValue({ x: 1920, y: 0, w: 1920, h: 1080 });
     const p = t.core.countdown(null);
     expect(t.last()).toMatchObject({ mode: 'countdown', digit: 3, center: { x: 2880, y: 540 } });
@@ -216,14 +223,142 @@ describe('createOverlayCore', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  test('abort (renderer gone, window closed) settles the pending mode', async () => {
+  test('renderer gone during an interactive mode: neutral value and the window is hidden (no input grab)', async () => {
     const t = setup();
     const zones = [{ x: 10, y: 10, w: 100, h: 100 }];
     const blur = t.core.editBlur(zones);
-    t.core.abort();
+    t.core.rendererGone();
     await expect(blur).resolves.toEqual(zones);
+    expect(t.last().mode).toBe('hidden');
+    expect(t.presents.at(-1)).toBe('hidden');
+  });
+
+  test('after the renderer is gone, the next mode reloads the page and waits for it before showing', async () => {
+    const t = setup();
+    t.core.rendererGone();
+    const reload = deferred<boolean>();
+    t.deps.reload.mockReturnValueOnce(reload.promise);
     const sel = t.core.selectRegion();
-    t.core.abort();
+    expect(t.deps.reload).toHaveBeenCalledTimes(1);
+    expect(t.last().mode).toBe('hidden');           // nothing sent to the dead page
+    expect(t.presents.at(-1)).toBe('hidden');
+    reload.resolve(true);
+    await flush();
+    const view = t.last();
+    expect(view.mode).toBe('select');
+    expect(t.presents.at(-1)).toBe('interactive');
+    t.core.onSelected({ seq: view.seq, rect: null });
     await expect(sel).resolves.toBeNull();
+    t.core.selectRegion();
+    expect(t.deps.reload).toHaveBeenCalledTimes(1); // the page is back: no new reload
+  });
+
+  test('a failed reload resolves each mode neutrally without showing the window', async () => {
+    const t = setup();
+    t.core.rendererGone();
+    t.deps.reload.mockResolvedValue(false);
+    const zones = [{ x: 10, y: 10, w: 100, h: 100 }];
+    await expect(t.core.selectRegion()).resolves.toBeNull();
+    await expect(t.core.editBlur(zones)).resolves.toEqual(zones);
+    await expect(t.core.countdown(null)).resolves.toBe(false);
+    expect(t.presents).not.toContain('interactive');
+    expect(t.presents).not.toContain('passive');
+    expect(t.deps.escapeKey.register).not.toHaveBeenCalled();
+  });
+
+  test('hide() while waiting for the reload resolves neutrally', async () => {
+    const t = setup();
+    t.core.rendererGone();
+    const reload = deferred<boolean>();
+    t.deps.reload.mockReturnValueOnce(reload.promise);
+    const cd = t.core.countdown(null);
+    t.core.hide();
+    await expect(cd).resolves.toBe(false);
+    reload.resolve(true);
+    await flush();
+    expect(t.presents.at(-1)).toBe('hidden');
+    expect(t.deps.escapeKey.register).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('showFrames while the renderer is gone waits for the reload', async () => {
+    const t = setup();
+    t.core.rendererGone();
+    const reload = deferred<boolean>();
+    t.deps.reload.mockReturnValueOnce(reload.promise);
+    t.core.showFrames([{ x: 0, y: 0, w: 100, h: 100 }]);
+    expect(t.presents).not.toContain('passive');
+    reload.resolve(true);
+    await flush();
+    expect(t.last()).toMatchObject({ mode: 'frames', zones: [{ x: 1920, y: 0, w: 100, h: 100 }] });
+    expect(t.presents.at(-1)).toBe('passive');
+  });
+
+  test('dispose (window closed): pending and later calls resolve neutrally', async () => {
+    const t = setup();
+    const sel = t.core.selectRegion();
+    t.core.dispose();
+    await expect(sel).resolves.toBeNull();
+    const sent = t.views.length;
+    const zones = [{ x: 10, y: 10, w: 100, h: 100 }];
+    await expect(t.core.selectRegion()).resolves.toBeNull();
+    await expect(t.core.editBlur(zones)).resolves.toEqual(zones);
+    await expect(t.core.countdown(null)).resolves.toBe(false);
+    t.core.showFrames(zones);
+    t.core.hide();
+    expect(t.views.length).toBe(sent);
+    expect(t.deps.reload).not.toHaveBeenCalled();
+  });
+
+  test('hide() during the 150 ms after the last digit resolves the countdown with false', async () => {
+    const t = setup();
+    const cd = t.core.countdown(null);
+    await vi.advanceTimersByTimeAsync(3050);
+    expect(t.last().mode).toBe('hidden'); // digit already gone
+    t.core.hide();
+    await expect(cd).resolves.toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('rendererGone during the 150 ms after the last digit resolves the countdown with false', async () => {
+    const t = setup();
+    const cd = t.core.countdown(null);
+    await vi.advanceTimersByTimeAsync(3050);
+    t.core.rendererGone();
+    await expect(cd).resolves.toBe(false);
+  });
+
+  test('frames set during the countdown settle are shown once it resolves', async () => {
+    const t = setup();
+    const cd = t.core.countdown(null);
+    await vi.advanceTimersByTimeAsync(3050);
+    t.core.showFrames([{ x: 0, y: 0, w: 100, h: 100 }]);
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(cd).resolves.toBe(true);
+    expect(t.last()).toMatchObject({ mode: 'frames', zones: [{ x: 1920, y: 0, w: 100, h: 100 }] });
+  });
+
+  test('a selected region is clamped to the overlay; one left smaller than 8×8 is ignored', async () => {
+    const t = setup({ x: 0, y: 0, w: 1920, h: 1080 });
+    const p = t.core.selectRegion();
+    const seq = t.last().seq;
+    let settled = false;
+    void p.then(() => { settled = true; });
+    t.core.onSelected({ seq, rect: { x: 1915, y: 100, w: 300, h: 300 } }); // 5 px left inside
+    await flush();
+    expect(settled).toBe(false);
+    t.core.onSelected({ seq, rect: { x: -50, y: 1000, w: 300, h: 300 } });
+    await expect(p).resolves.toEqual({ x: 0, y: 1000, w: 250, h: 80 });
+  });
+
+  test('blur zones are clamped to the overlay; those left smaller than 8×8 are dropped', async () => {
+    const t = setup({ x: 0, y: 0, w: 1920, h: 1080 });
+    const p = t.core.editBlur([]);
+    t.core.onBlurDone({ seq: t.last().seq, zones: [
+      { x: 1800, y: -20, w: 300, h: 100 },   // clamped
+      { x: 1916, y: 500, w: 100, h: 100 },   // 4 px wide once clamped: dropped
+      { x: 3000, y: 0, w: 100, h: 100 },     // entirely outside: dropped
+    ] });
+    await expect(p).resolves.toEqual([{ x: 1800, y: 0, w: 120, h: 80 }]);
   });
 });
