@@ -2,8 +2,8 @@ import { join } from 'node:path';
 import { app, BrowserWindow, session } from 'electron';
 import { createBubbleWindow, type BubbleWindow } from './windows/bubble';
 
-// Développement/tests : caméra et micro factices de Chromium (mire animée), sans invite.
-if (process.env['MYLOOM_FAKE_MEDIA'] === '1') {
+// Développement/tests (jamais dans l'appli empaquetée) : caméra et micro factices de Chromium, sans invite.
+if (!app.isPackaged && process.env['MYLOOM_FAKE_MEDIA'] === '1') {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream', 'fps=30');
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 }
@@ -52,7 +52,7 @@ app.whenReady().then(() => {
     callback(permission === 'media');
   });
   createHomeWindow();
-  if (process.env['MYLOOM_DEV_BUBBLE'] === '1') void startBubbleDevPreview();
+  if (!app.isPackaged && process.env['MYLOOM_DEV_BUBBLE'] === '1') void startBubbleDevPreview();
 });
 
 app.on('window-all-closed', () => app.quit());

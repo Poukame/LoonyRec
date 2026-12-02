@@ -1,4 +1,6 @@
 import { drawFrame } from './compositor';
+import { createFrameLoop } from './frame-loop';
+import { loadWithRetry } from './load-retry';
 import { createSegmenter, type Segmenter } from './segmenter';
 import { createWebcamRecorder } from './webcam-recorder';
 
@@ -20,6 +22,7 @@ let blurOn = false;
 
 function stopCamera(): void {
   generation++;
+  loop.stop();
   stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   stream = null;
   video.srcObject = null;
@@ -43,8 +46,9 @@ async function startCamera(deviceId: string): Promise<void> {
     };
     video.srcObject = s;
     await video.play();
+    if (gen !== generation) return;
     console.info('[bubble] caméra ouverte :', track.getSettings().width, '×', track.getSettings().height);
-    video.requestVideoFrameCallback(onFrame);
+    loop.start();
   } catch (e) {
     if (gen !== generation) return;
     console.error('[bubble] getUserMedia :', e);
@@ -53,6 +57,10 @@ async function startCamera(deviceId: string): Promise<void> {
 }
 
 // --- Segmentation + rendu -----------------------------------------------
+const SEGMENTER_ATTEMPTS = 3;
+const SEGMENTER_RETRY_MS = 5000;
+const ERROR_LOG_EVERY = 300; // ≈ 10 s à 30 i/s : pas de déluge de journaux
+
 let segmenter: Segmenter | null = null;
 let segmenterLoading = false;
 
@@ -60,9 +68,15 @@ function ensureSegmenter(): void {
   if (segmenter || segmenterLoading) return;
   segmenterLoading = true;
   const base = new URL('../mediapipe', location.href).href;
-  createSegmenter(base, `${base}/selfie_segmenter.tflite`).then(
-    (s) => { segmenter = s; console.info('[bubble] segmentation prête'); },
-    (e: unknown) => { segmenterLoading = false; console.error('[bubble] segmentation indisponible :', e); }
+  loadWithRetry(
+    () => createSegmenter(base, `${base}/selfie_segmenter.tflite`),
+    { attempts: SEGMENTER_ATTEMPTS, delayMs: SEGMENTER_RETRY_MS },
+    (e, attempt, willRetry) => console.error(
+      `[bubble] chargement de la segmentation, tentative ${attempt}/${SEGMENTER_ATTEMPTS} échouée${willRetry ? `, nouvel essai dans ${SEGMENTER_RETRY_MS / 1000} s` : ', flou de toute l\'image'} :`, e
+    )
+  ).then(
+    (s) => { segmenter = s; segmenterLoading = false; console.info('[bubble] segmentation prête'); },
+    () => { segmenterLoading = false; } // une prochaine activation du flou retentera
   );
 }
 
@@ -70,11 +84,23 @@ let frames = 0;
 let segMs = 0;
 let drawMs = 0;
 let windowStart = performance.now();
+let segErrors = 0;
+let frameErrors = 0;
 
-function onFrame(): void {
-  if (!stream) return;
+function segment(ts: number): Float32Array | null {
+  if (!blurOn || !segmenter) return null;
+  try {
+    return segmenter.segment(video, ts);
+  } catch (e) {
+    // Repli : sans masque, drawFrame floute toute l'image.
+    if (segErrors++ % ERROR_LOG_EVERY === 0) console.error(`[bubble] segmentation en échec (${segErrors}×), flou de toute l'image :`, e);
+    return null;
+  }
+}
+
+function renderFrame(): void {
   const t0 = performance.now();
-  const mask = blurOn && segmenter ? segmenter.segment(video, t0) : null;
+  const mask = segment(t0);
   const t1 = performance.now();
   drawFrame(ctx!, video, mask, blurOn);
   frames++;
@@ -88,8 +114,11 @@ function onFrame(): void {
     drawMs = 0;
     windowStart = t1;
   }
-  video.requestVideoFrameCallback(onFrame);
 }
+
+const loop = createFrameLoop(video, renderFrame, (e) => {
+  if (frameErrors++ % ERROR_LOG_EVERY === 0) console.error(`[bubble] erreur de rendu (${frameErrors}×) :`, e);
+});
 
 api.onSetCamera((id) => {
   if (id === null) stopCamera();

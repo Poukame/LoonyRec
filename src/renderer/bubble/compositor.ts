@@ -39,9 +39,12 @@ export function drawFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement
     return;
   }
   // Fond : vidéo floutée, débordant du cadre pour éviter un liseré sombre sur les bords.
-  ctx.filter = `blur(${BLUR_PX}px)`;
-  ctx.drawImage(video, sx, sy, sw, sh, -2 * BLUR_PX, -2 * BLUR_PX, OUT_W + 4 * BLUR_PX, OUT_H + 4 * BLUR_PX);
-  ctx.filter = 'none';
+  try {
+    ctx.filter = `blur(${BLUR_PX}px)`;
+    ctx.drawImage(video, sx, sy, sw, sh, -2 * BLUR_PX, -2 * BLUR_PX, OUT_W + 4 * BLUR_PX, OUT_H + 4 * BLUR_PX);
+  } finally {
+    ctx.filter = 'none'; // jamais de filtre résiduel sur les images suivantes
+  }
   if (!mask || mask.length !== MASK_W * MASK_H) return;
 
   if (!maskLayer || !maskPixels) {
@@ -54,11 +57,14 @@ export function drawFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement
 
   personLayer ??= scratch(OUT_W, OUT_H);
   const p = personLayer.ctx;
-  p.globalCompositeOperation = 'copy';
-  p.imageSmoothingQuality = 'high'; // masque agrandi ×4 : bords adoucis
-  p.drawImage(maskLayer.canvas, 0, 0, OUT_W, OUT_H);
-  p.globalCompositeOperation = 'source-in';
-  p.drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
-  p.globalCompositeOperation = 'source-over';
+  try {
+    p.globalCompositeOperation = 'copy';
+    p.imageSmoothingQuality = 'high'; // masque agrandi ×4 : bords adoucis
+    p.drawImage(maskLayer.canvas, 0, 0, OUT_W, OUT_H);
+    p.globalCompositeOperation = 'source-in';
+    p.drawImage(video, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H);
+  } finally {
+    p.globalCompositeOperation = 'source-over';
+  }
   ctx.drawImage(personLayer.canvas, 0, 0);
 }
