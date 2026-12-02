@@ -129,3 +129,38 @@ export function dragBubble(
 ): BubbleGeometry {
   return constrainBubble({ x: cursor.x - grab.x, y: cursor.y - grab.y, size }, bounds)
 }
+
+// --- Overlay (zone, Blur, cadres) ------------------------------------------
+export interface Point { x: number; y: number }
+
+/** Taille minimale (px) d'une zone tracée ; en dessous, le tracé est ignoré (cf. toLocalRect). */
+export const MIN_ZONE_SIZE = 8
+/** Les cadres pointillés sont dessinés à l'intérieur des zones, à 3 px du bord (donc floutés). */
+export const FRAME_INSET = 3
+
+/** Rectangle normalisé (pixels entiers) entre deux points d'un glissé, dans n'importe quel sens. */
+export function rectFromPoints(a: Point, b: Point): Rect {
+  const x1 = Math.round(Math.min(a.x, b.x))
+  const y1 = Math.round(Math.min(a.y, b.y))
+  const x2 = Math.round(Math.max(a.x, b.x))
+  const y2 = Math.round(Math.max(a.y, b.y))
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }
+}
+
+export function isDrawableZone(r: Rect): boolean {
+  return r.w >= MIN_ZONE_SIZE && r.h >= MIN_ZONE_SIZE
+}
+
+/** Rectangle du cadre pointillé d'une zone : la zone réduite de FRAME_INSET de chaque côté. */
+export function frameRect(zone: Rect): Rect {
+  return { x: zone.x + FRAME_INSET, y: zone.y + FRAME_INSET, w: zone.w - 2 * FRAME_INSET, h: zone.h - 2 * FRAME_INSET }
+}
+
+/** Coordonnées page de la fenêtre overlay → coordonnées écran (origine = coin haut-gauche de la fenêtre). */
+export function pageToScreen(r: Rect, origin: Point): Rect {
+  return { x: r.x + origin.x, y: r.y + origin.y, w: r.w, h: r.h }
+}
+
+export function screenToPage(r: Rect, origin: Point): Rect {
+  return { x: r.x - origin.x, y: r.y - origin.y, w: r.w, h: r.h }
+}

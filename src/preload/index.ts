@@ -1,6 +1,7 @@
 // L'API `window.myloom` est exposée ici (tâches suivantes).
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type RendererReply, type RendererRequest } from '../shared/ipc';
+import { IPC, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
+import type { Rect } from '../shared/types';
 
 /** Répond aux requêtes main → renderer (voir requestRenderer côté main). */
 function handleRequest<P, R>(channel: string, handler: (payload: P) => Promise<R>): void {
@@ -34,7 +35,17 @@ const bubble = {
   cameraLost: (): void => ipcRenderer.send(IPC.webcamLost),
 };
 
-const api = { bubble };
+const overlay = {
+  onView: (cb: (view: OverlayView) => void): void => {
+    ipcRenderer.on(IPC.overlayView, (_e, view: OverlayView) => cb(view));
+  },
+  /** Fin de la sélection de zone (coordonnées page) ; null = Échap. */
+  selected: (seq: number, rect: Rect | null): void => ipcRenderer.send(IPC.overlaySelected, { seq, rect }),
+  /** Fin de l'édition Blur (« Terminé » ou Échap), zones en coordonnées page. */
+  blurDone: (seq: number, zones: Rect[]): void => ipcRenderer.send(IPC.overlayBlurDone, { seq, zones }),
+};
+
+const api = { bubble, overlay };
 export type MyLoomApi = typeof api;
 
 declare global {
