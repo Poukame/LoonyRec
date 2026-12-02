@@ -1,0 +1,91 @@
+import { describe, test, expect, afterEach } from 'vitest';
+import { mkdtemp, writeFile, chmod, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  defaultSettings, loadSettings, saveSettings, validateOutputDir, outputBaseName,
+  nextOutputBase, keyEventToAccelerator, findDuplicateShortcuts,
+} from '../../src/main/settings';
+
+const dirs: string[] = [];
+async function tmp() { const d = await mkdtemp(join(tmpdir(), 'myloom-')); dirs.push(d); return d; }
+afterEach(async () => {
+  for (const d of dirs.splice(0)) { await chmod(d, 0o755).catch(() => {}); await rm(d, { recursive: true, force: true }); }
+});
+const ev = (key: string, o: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }> = {}) =>
+  ({ key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...o });
+
+describe('settings', () => {
+  test('defaults', () => {
+    const s = defaultSettings('/home/u/Desktop');
+    expect(s.outputDir).toBe('/home/u/Desktop');
+    expect(s.shortcuts).toEqual({ startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B' });
+    expect(s.singleScreenBar).toBe('hidden');
+    expect(s.last.bubble.size).toBe(220);
+    expect(s.last.mode).toBe('fullscreen');
+  });
+  test('load merges partial file with defaults', async () => {
+    const f = join(await tmp(), 's.json');
+    await writeFile(f, '{"outputDir":"/tmp/x"}');
+    const s = await loadSettings(f, '/d');
+    expect(s.outputDir).toBe('/tmp/x');
+    expect(s.shortcuts).toEqual(defaultSettings('/d').shortcuts);
+  });
+  test('deep merge of nested partial', async () => {
+    const f = join(await tmp(), 's.json');
+    await writeFile(f, '{"last":{"bubble":{"size":300}}}');
+    const s = await loadSettings(f, '/d');
+    expect(s.last.bubble).toEqual({ x: 40, y: 40, size: 300 });
+  });
+  test('load returns defaults on corrupt json and missing file', async () => {
+    const d = await tmp();
+    await writeFile(join(d, 'bad.json'), '{oops');
+    expect(await loadSettings(join(d, 'bad.json'), '/d')).toEqual(defaultSettings('/d'));
+    expect(await loadSettings(join(d, 'none.json'), '/d')).toEqual(defaultSettings('/d'));
+  });
+  test('save then load roundtrip', async () => {
+    const f = join(await tmp(), 's.json');
+    const s = defaultSettings('/d'); s.outputDir = '/zz';
+    await saveSettings(f, s);
+    expect(await loadSettings(f, '/d')).toEqual(s);
+  });
+  test('validateOutputDir', async () => {
+    const d = await tmp();
+    expect(await validateOutputDir(d)).toBeNull();
+    expect(await validateOutputDir(join(d, 'nope'))).toContain('introuvable');
+    const ro = join(d, 'ro');
+    await (await import('node:fs/promises')).mkdir(ro);
+    await chmod(ro, 0o555);
+    try {
+      if (process.getuid?.() !== 0) expect(await validateOutputDir(ro)).toContain('écrire');
+    } finally { await chmod(ro, 0o755); }
+  });
+  test('outputBaseName', () => {
+    expect(outputBaseName(new Date(2026, 11, 2, 14, 30, 5))).toBe('my-loom_2026-12-02_14-30-05');
+  });
+  test('nextOutputBase adds suffix on collision', async () => {
+    const date = new Date(2026, 11, 2, 14, 30, 5);
+    expect(await nextOutputBase('/d', date, async () => false)).toBe('/d/my-loom_2026-12-02_14-30-05');
+    const taken = new Set(['/d/my-loom_2026-12-02_14-30-05.mp4', '/d/my-loom_2026-12-02_14-30-05-2.mp4']);
+    expect(await nextOutputBase('/d', date, async p => taken.has(p))).toBe('/d/my-loom_2026-12-02_14-30-05-3');
+    expect(await nextOutputBase('/d', date, async p => p === '/d/my-loom_2026-12-02_14-30-05.mp4')).toBe('/d/my-loom_2026-12-02_14-30-05-2');
+  });
+  test('keyEventToAccelerator', () => {
+    expect(keyEventToAccelerator(ev('r', { ctrlKey: true, shiftKey: true }))).toBe('CommandOrControl+Shift+R');
+    expect(keyEventToAccelerator(ev('F9'))).toBe('F9');
+    expect(keyEventToAccelerator(ev('F24'))).toBe('F24');
+    expect(keyEventToAccelerator(ev('r'))).toBeNull();
+    expect(keyEventToAccelerator(ev('5'))).toBeNull();
+    expect(keyEventToAccelerator(ev(' '))).toBeNull();
+    expect(keyEventToAccelerator(ev('Shift', { shiftKey: true }))).toBeNull();
+    expect(keyEventToAccelerator(ev('Control', { ctrlKey: true }))).toBeNull();
+    expect(keyEventToAccelerator(ev(' ', { altKey: true }))).toBe('Alt+Space');
+    expect(keyEventToAccelerator(ev('ArrowUp', { ctrlKey: true, altKey: true, metaKey: true }))).toBe('CommandOrControl+Alt+Super+Up');
+    expect(keyEventToAccelerator(ev('5', { metaKey: true }))).toBe('Super+5');
+    expect(keyEventToAccelerator(ev('ArrowLeft', { shiftKey: true }))).toBe('Shift+Left');
+  });
+  test('findDuplicateShortcuts', () => {
+    expect(findDuplicateShortcuts({ startStop: 'F9', pauseResume: 'F9', blur: 'F10' })).toEqual(['startStop', 'pauseResume']);
+    expect(findDuplicateShortcuts({ startStop: 'F8', pauseResume: 'F9', blur: 'F10' })).toEqual([]);
+  });
+});
