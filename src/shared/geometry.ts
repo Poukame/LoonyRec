@@ -1,0 +1,94 @@
+import type { DisplayInfo, Rect, Size } from './types'
+
+export function intersect(a: Rect, b: Rect): Rect | null {
+  const x = Math.max(a.x, b.x)
+  const y = Math.max(a.y, b.y)
+  const r = Math.min(a.x + a.w, b.x + b.w)
+  const bt = Math.min(a.y + a.h, b.y + b.h)
+  if (r <= x || bt <= y) return null
+  return { x, y, w: r - x, h: bt - y }
+}
+
+const evenDown = (n: number): number => Math.floor(n / 2) * 2
+const evenUp = (n: number): number => Math.ceil(n / 2) * 2
+
+export function evenRect(r: Rect): Rect {
+  return { x: r.x, y: r.y, w: evenDown(r.w), h: evenDown(r.h) }
+}
+
+export function clampRectInside(inner: Rect, outer: Rect): Rect {
+  let { w, h } = inner
+  if (w > outer.w || h > outer.h) {
+    const s = Math.min(outer.w / w, outer.h / h)
+    w = Math.floor(w * s)
+    h = Math.floor(h * s)
+  }
+  const x = Math.min(Math.max(inner.x, outer.x), outer.x + outer.w - w)
+  const y = Math.min(Math.max(inner.y, outer.y), outer.y + outer.h - h)
+  return { x: Math.floor(x), y: Math.floor(y), w, h }
+}
+
+export function toLocalRect(zone: Rect, capture: Rect): Rect | null {
+  if (zone.w < 8 || zone.h < 8) return null
+  const lx = zone.x - capture.x
+  const ly = zone.y - capture.y
+  const left = evenDown(lx)
+  const top = evenDown(ly)
+  const right = evenUp(lx + zone.w)
+  const bottom = evenUp(ly + zone.h)
+  const clipped = intersect(
+    { x: left, y: top, w: right - left, h: bottom - top },
+    { x: 0, y: 0, w: capture.w, h: capture.h }
+  )
+  if (!clipped || clipped.w < 8 || clipped.h < 8) return null
+  return clipped
+}
+
+export function fitWithin1080(w: number, h: number): Size {
+  const s = Math.min(1, 1920 / w, 1080 / h)
+  return { w: evenDown(w * s), h: evenDown(h * s) }
+}
+
+export function unionRect(rects: Rect[]): Rect {
+  if (rects.length === 0) return { x: 0, y: 0, w: 0, h: 0 }
+  const x = Math.min(...rects.map((r) => r.x))
+  const y = Math.min(...rects.map((r) => r.y))
+  const r = Math.max(...rects.map((q) => q.x + q.w))
+  const b = Math.max(...rects.map((q) => q.y + q.h))
+  return { x, y, w: r - x, h: b - y }
+}
+
+export function placeControlBar(
+  displays: DisplayInfo[],
+  capture: Rect | null,
+  bar: Size
+): { x: number; y: number } | null {
+  const bottomCentre = (d: Rect): { x: number; y: number } => ({
+    x: Math.floor(d.x + (d.w - bar.w) / 2),
+    y: d.y + d.h - bar.h - 40
+  })
+  if (displays.length === 0) return null
+  if (!capture) return bottomCentre(displays[0].bounds)
+
+  const other = displays.find((d) => !intersect(d.bounds, capture))
+  if (other) return bottomCentre(other.bounds)
+
+  let host: Rect | null = null
+  let best = 0
+  for (const d of displays) {
+    const i = intersect(d.bounds, capture)
+    if (i && i.w * i.h > best) {
+      best = i.w * i.h
+      host = d.bounds
+    }
+  }
+  if (!host) return null
+  const x = Math.floor(
+    Math.min(Math.max(capture.x + (capture.w - bar.w) / 2, host.x), host.x + host.w - bar.w)
+  )
+  const below = capture.y + capture.h + 16
+  if (below + bar.h <= host.y + host.h) return { x, y: below }
+  const above = capture.y - 16 - bar.h
+  if (above >= host.y) return { x, y: above }
+  return null
+}
