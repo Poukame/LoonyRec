@@ -10,7 +10,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck:ext",
     "build:ext": "node extension/build.mjs",
     "typecheck:ext": "tsc --noEmit -p extension/tsconfig.json"
   },

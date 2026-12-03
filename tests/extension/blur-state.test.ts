@@ -67,3 +67,29 @@ test('onChange fires with selectors', () => {
   state.clear();
   expect(cb).toHaveBeenLastCalledWith([]);
 });
+
+test('un-toggle after a sibling was inserted leaves no stale selector', () => {
+  const state = new BlurState(document);
+  const li = document.querySelectorAll('li')[1];
+  state.toggle(li); // li:nth-of-type(2)
+  const extra = document.createElement('li');
+  document.querySelector('ul')!.insertBefore(extra, document.querySelector('li'));
+  state.toggle(li); // path is now nth-of-type(3)
+  expect(state.selectors).toEqual([]);
+  state.applyAll();
+  expect(document.querySelectorAll(`[${BLUR_ATTR}]`).length).toBe(0);
+});
+
+test('toggling an already-listed selector adds no duplicate', () => {
+  const state = new BlurState(document, ['li:nth-of-type(2)']);
+  const lis = document.querySelectorAll('li');
+  state.toggle(lis[1]);
+  state.toggle(lis[1]);
+  state.toggle(lis[1]);
+  expect(state.selectors.filter((s) => s === 'ul > li:nth-of-type(2)').length).toBeLessThanOrEqual(1);
+  const a = new BlurState(document);
+  a.toggle(lis[0]);
+  lis[0].removeAttribute(BLUR_ATTR);
+  a.toggle(lis[0]);
+  expect(a.selectors.length).toBe(1);
+});

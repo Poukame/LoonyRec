@@ -43,7 +43,14 @@ Modifiables dans les réglages.
 Deux modes :
 
 - **Zones d'écran** : des rectangles (visibles en pointillés pendant l'enregistrement, jamais dans la vidéo) dont le contenu est flouté. Blur met l'enregistrement en pause pour modifier les zones, de sorte qu'aucune image non floutée ne sorte.
-- **Extension Chromium « my-loom Blur »** : floute des éléments de page. Elle se construit séparément avec `npm run build:ext` et se charge « non empaquetée » depuis `extension/dist` (chrome://extensions, mode développeur). Elle est livrée par un plan distinct.
+- **Extension Chromium « my-loom Blur »** : floute des éléments de page. Elle se construit séparément avec `npm run build:ext` et se charge « non empaquetée » depuis `extension/dist` (chrome://extensions, mode développeur). 
+## Extension Blur
+
+1. `npm run build:ext` produit `extension/dist/`.
+2. Dans Chromium : `chrome://extensions`, activer le mode développeur, « Charger l'extension non empaquetée », choisir `extension/dist`.
+3. `Alt+Shift+B` (ou clic sur l'icône) ouvre la barre : cliquer un élément le floute, le recliquer retire le flou, « Effacer » retire tout, « Terminé » (ou Échap) ferme la barre en gardant les flous. Les flous sont mémorisés par page pour la session du navigateur.
+
+Limites : les sites dessinés dans un `<canvas>` ne sont pas floutables élément par élément, et le contenu à l'intérieur d'un shadow DOM n'est pas géré.
 
 ## Développement
 

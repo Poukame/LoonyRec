@@ -8,6 +8,8 @@ type Listener = (selectors: string[]) => void;
 export class BlurState {
   private list: string[];
   private listeners: Listener[] = [];
+  // Sélecteur enregistré au moment du clic : le DOM a pu bouger depuis.
+  private readonly recorded = new WeakMap<Element, string>();
 
   constructor(
     private readonly doc: Document,
@@ -23,10 +25,12 @@ export class BlurState {
   toggle(el: Element): void {
     if (el.hasAttribute(BLUR_ATTR)) {
       el.removeAttribute(BLUR_ATTR);
-      this.list = this.list.filter((s) => !this.matches(s, el));
+      const own = new Set([cssPath(el), this.recorded.get(el)]);
+      this.list = this.list.filter((s) => !own.has(s) && !this.matches(s, el));
     } else {
       const sel = cssPath(el);
       el.setAttribute(BLUR_ATTR, '');
+      this.recorded.set(el, sel);
       if (!this.list.includes(sel)) this.list.push(sel);
     }
     this.emit();
