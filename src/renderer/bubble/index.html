@@ -2,6 +2,8 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
+    <!-- MediaPipe : chargeur et wasm servis par l'appli ('self'), compilation wasm ('wasm-unsafe-eval'). -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:" />
     <title>my-loom bulle</title>
     <link rel="stylesheet" href="./style.css" />
   </head>

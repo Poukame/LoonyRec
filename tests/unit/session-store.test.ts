@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, readdir, readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, readdir, readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore, type SessionJournal } from '../../src/main/session/store';
@@ -89,5 +89,30 @@ describe('SessionStore', () => {
     const j = await store.create(init);
     await store.remove(j.id);
     await expect(stat(store.dir(j.id))).rejects.toThrow();
+  });
+
+  it('raw captures are private: sessions folder and session folders are 0700', async () => {
+    const r = join(root, 'sessions');
+    const st = new SessionStore(r);
+    const j = await st.create(init);
+    expect((await stat(r)).mode & 0o777).toBe(0o700);
+    expect((await stat(st.dir(j.id))).mode & 0o777).toBe(0o700);
+  });
+
+  it('an existing sessions folder readable by others is made private', async () => {
+    const r = join(root, 'old');
+    await mkdir(r, { mode: 0o755 });
+    await chmod(r, 0o755);
+    await new SessionStore(r).create(init);
+    expect((await stat(r)).mode & 0o777).toBe(0o700);
+  });
+
+  it('removeEmptySessions: unfinished sessions without any segment are discarded (nothing to finalize)', async () => {
+    const empty = await store.create(init);
+    const full = await store.create(init);
+    await store.update(full.id, (x) => { x.segments.push(seg); });
+    expect(await store.removeEmptySessions()).toEqual([empty.id]);
+    expect((await store.listUnfinished()).map((j) => j.id)).toEqual([full.id]);
+    await expect(stat(store.dir(empty.id))).rejects.toThrow();
   });
 });

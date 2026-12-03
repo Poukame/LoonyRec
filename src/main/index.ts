@@ -94,6 +94,10 @@ app.whenReady().then(async () => {
   const [encoder, settings, launchers] = await Promise.all([detectEncoder(), settingsService.get(), ffmpegLaunchers()]);
   console.info(`[démarrage] encodeur de capture : ${encoder}`);
   const store = new SessionStore(join(app.getPath('userData'), 'sessions'));
+  // Sessions vides (arrêt juste après le compte à rebours) : rien à reprendre ; supprimées avant que
+  // l'accueil ne liste les sessions interrompues.
+  const discarded = await store.removeEmptySessions().catch((e: unknown) => { console.error('[démarrage] sessions vides :', e); return []; });
+  if (discarded.length > 0) console.info(`[démarrage] ${discarded.length} session(s) vide(s) supprimée(s)`);
 
   // Bulle, overlay et barre ne se ferment qu'avec l'appli (Alt+F4 la rendrait inutilisable jusqu'au redémarrage).
   const isQuitting = (): boolean => quitting;

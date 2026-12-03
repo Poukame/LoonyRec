@@ -153,7 +153,9 @@ export function createBubbleWindow(
   const win = new BrowserWindow({
     ...toRect(geom),
     transparent: true, frame: false, resizable: false, alwaysOnTop: true,
-    skipTaskbar: true, hasShadow: false, focusable: true, show: false,
+    // Non focusable : déplacer ou redimensionner la bulle ne retire pas le focus à l'application filmée
+    // (déplacement suivi par le main, molette et poignée vérifiés sous X11 avec muffin).
+    skipTaskbar: true, hasShadow: false, focusable: false, show: false,
     backgroundColor: '#00000000',
     title: 'my-loom bulle',
     webPreferences: {

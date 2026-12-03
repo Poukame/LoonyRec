@@ -6,6 +6,7 @@ Enregistreur d'écran personnel pour Linux/X11, à la Loom : plein écran, fenê
 
 - Linux avec X11 (testé sur Linux Mint 22 Cinnamon)
 - `ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`
+  - `setpriv` (paquet util-linux) lie les ffmpeg à l'application : si elle plante, la capture s'arrête et l'assemblage en cours est tué. Sans lui, l'application fonctionne mais un ffmpeg pourrait survivre à un plantage (avertissement dans le journal).
 - Node.js et npm
 
 ## Installation
@@ -20,11 +21,12 @@ node node_modules/electron/install.js
 
 - `npm run dev` : mode développement.
 - `npm start` : lance l'application construite (`npm run build` d'abord).
-- `scripts/install-desktop-entry.sh` : construit l'application et installe le lanceur « my-loom » dans le menu des applications (`~/.local/share/applications/my-loom.desktop`). Le script peut être relancé sans risque.
+- `scripts/install-desktop-entry.sh` : construit l'application et installe le lanceur « my-loom » dans le menu des applications (`~/.local/share/applications/my-loom.desktop`). Le script peut être relancé sans risque. Le lanceur retient le dossier de la version de Node.js utilisée : **relancer le script après un changement de version de Node** (nvm, mise à jour), sinon le lanceur ne démarre plus.
+- **Écrans** : la disposition des écrans est lue au démarrage. Après avoir branché ou débranché un écran, **redémarrer l'application**.
 
 ## Raccourcis par défaut
 
-Modifiables dans les réglages.
+Modifiables dans les réglages. Un raccourci doit comporter Ctrl, Alt ou Super (Maj seule ne suffit pas, elle gênerait la frappe), sauf les touches F1 à F24. Pendant la saisie d'un raccourci dans les réglages, les raccourcis de l'application sont suspendus.
 
 | Action | Raccourci |
 | --- | --- |
@@ -32,17 +34,26 @@ Modifiables dans les réglages.
 | Pause / reprendre | `CommandOrControl+Shift+P` |
 | Blur | `CommandOrControl+Shift+B` |
 
+## Pendant l'enregistrement
+
+- **Barre de commandes** (Pause/Reprendre, Blur, Stop) : placée hors de la zone filmée (sur un autre écran, ou à côté de la zone sur le même écran), elle n'apparaît pas dans la vidéo.
+- **Pas de place hors de la zone filmée** (plein écran avec un seul écran, par exemple) : selon le réglage « Quand la barre ne peut pas aller sur un autre écran » :
+  - « Cacher la barre » (par défaut) : pas de barre ; utiliser les raccourcis ou le menu de l'icône my-loom de la zone de notification (Pause/Reprendre, Blur, Arrêter) ;
+  - « Barre discrète » : une petite barre d'icônes dans le coin bas-droit de la zone filmée. Elle **apparaît dans la vidéo**.
+- L'icône de la zone de notification est présente pendant tout l'enregistrement, quelle que soit la barre.
+
 ## Fichiers
 
 - Les vidéos finales vont dans le dossier de sortie, par défaut `~/Desktop`, modifiable dans les réglages. Noms : `my-loom_AAAA-MM-JJ_HH-MM-SS.mp4` (et `..._webcam.mp4` pour la webcam).
-- Les fichiers bruts de session sont écrits au fil de l'eau dans `~/.config/my-loom/sessions/<id>/`. Ils ne sont supprimés qu'après l'écriture réussie des MP4 finaux.
-- Reprise après plantage : si l'application s'arrête en cours d'enregistrement, les fichiers bruts restent en place et la session peut être récupérée.
+- Les fichiers bruts de session sont écrits au fil de l'eau dans `~/.config/my-loom/sessions/<id>/` (dossier lisible par vous seul). **Ils ne sont pas floutés** : les zones Blur ne sont appliquées qu'à l'assemblage. Ils sont supprimés après l'écriture réussie des MP4 finaux ; en cas d'échec ils sont conservés (à finaliser ou supprimer depuis l'accueil).
+- Reprise après plantage : si l'application s'arrête en cours d'enregistrement, les fichiers bruts restent en place et la session peut être récupérée depuis l'accueil. Une session sans aucun segment (arrêt juste après le compte à rebours) est supprimée au démarrage.
+- Assemblage : avec l'encodeur matériel (VAAPI) en échec, l'assemblage est relancé automatiquement en encodage logiciel (libx264).
 
 ## Blur
 
 Deux modes :
 
-- **Zones d'écran** : des rectangles (visibles en pointillés pendant l'enregistrement, jamais dans la vidéo) dont le contenu est flouté. Blur met l'enregistrement en pause pour modifier les zones, de sorte qu'aucune image non floutée ne sorte.
+- **Zones d'écran** : des rectangles dont le contenu est pixellisé puis flouté (blocs proportionnels à la taille de la zone). Leurs cadres en pointillés restent visibles à l'écran pendant l'enregistrement ; ils sont filmés mais, étant dans la zone, n'apparaissent dans la vidéo que comme une trace floue illisible. Blur met l'enregistrement en pause pour modifier les zones, de sorte qu'aucune image non floutée ne sorte. Démarrer est impossible tant qu'une sélection de zone ou une édition Blur est ouverte.
 - **Extension Chromium « my-loom Blur »** : floute des éléments de page (voir la section suivante).
 
 ## Extension Blur
@@ -50,6 +61,8 @@ Deux modes :
 1. `npm run build:ext` produit `extension/dist/`.
 2. Dans Chromium : `chrome://extensions`, activer le mode développeur, « Charger l'extension non empaquetée », choisir `extension/dist`.
 3. `Alt+Shift+B` (ou clic sur l'icône) ouvre la barre : cliquer un élément le floute, le recliquer retire le flou, « Effacer » retire tout, « Terminé » (ou Échap) ferme la barre en gardant les flous. Les flous sont mémorisés par page pour la session du navigateur.
+
+Le flou est appliqué par une feuille de style injectée dès le début du chargement de la page : un élément re-rendu par la page est flouté dès son affichage.
 
 Limites : les sites dessinés dans un `<canvas>` ne sont pas floutables élément par élément, et le contenu à l'intérieur d'un shadow DOM n'est pas géré. En mode sélection, les clics sont interceptés en phase de capture sur `window` ; un écouteur que la page aurait enregistré avant sur `window` en capture ne peut pas être entièrement bloqué.
 

@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { outputBaseName } from '../settings';
@@ -45,7 +45,10 @@ export class SessionStore {
     const journal: SessionJournal = {
       ...init, version: 1, id, createdAt: now.toISOString(), status: 'recording', segments: [],
     };
-    await mkdir(this.dir(id), { recursive: true });
+    // Captures brutes, non floutées : lisibles par l'utilisateur seul.
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    await chmod(this.root, 0o700);
+    await mkdir(this.dir(id), { mode: 0o700 });
     await this.write(journal);
     return journal;
   }
@@ -82,6 +85,17 @@ export class SessionStore {
       } catch { /* unreadable journal: skip */ }
     }
     return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  /**
+   * Supprime les sessions non finalisées sans aucun segment (arrêt juste après le compte à rebours) :
+   * rien à finaliser, « Finaliser » échouerait toujours. À n'appeler qu'au démarrage (aucune session
+   * active). Renvoie les ids supprimés.
+   */
+  async removeEmptySessions(): Promise<string[]> {
+    const empty = (await this.listUnfinished()).filter((j) => !Array.isArray(j.segments) || j.segments.length === 0);
+    for (const j of empty) await this.remove(j.id);
+    return empty.map((j) => j.id);
   }
 
   async remove(id: string): Promise<void> {
