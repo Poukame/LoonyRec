@@ -105,6 +105,30 @@ describe('assemblage (ffmpeg réel)', () => {
     expect(aVsB).toBeGreaterThan(30);
   }, T);
 
+  test('blur zone hides large (48 px) zoomed text: two texts give near-identical zones', async (ctx) => {
+    const font = findFont();
+    if (!font) ctx.skip('aucune police .ttf dans /usr/share/fonts : drawtext impossible');
+    const zone = { x: 16, y: 16, w: 608, h: 328 };
+    const texts = {
+      a: ['hunter2 4111 2222', 'FR76 3000 6000', 'code 918273', 'jean dupont'],
+      b: ['retnuh7 3333 2222', 'FR67 6000 3000', 'code 372819', 'paul durand'],
+    };
+    const out: Record<string, string> = {};
+    for (const k of ['a', 'b'] as const) {
+      const src = join(dir, `big_${k}.mkv`);
+      makeTextCapture(src, font!, texts[k], { x: 24, y: 40 }, 48);
+      const input = mainInput({ w: 640, h: 360 }, [capSeg(src, 1.5, {
+        capture: { path: src, hasVideo: true, hasAudio: false, startSec: EPOCH, durationSec: 1.5 }, zones: [zone],
+      })], `big_${k}.mp4`);
+      expect(ffmpeg(buildAssemblyArgs(input))).toBe(0);
+      out[k] = join(dir, `big_${k}_out.png`);
+      frameAt(input.outPath, 1, out[k]);
+    }
+    const aVsB = psnr(out.a, out.b, zone);
+    console.info(`[texte 48 px] PSNR zone A/zone B = ${aVsB.toFixed(2)} dB`);
+    expect(aVsB).toBeGreaterThan(30);
+  }, T);
+
   test.each([
     ['audio starts 0.3 s after video', 0, 0.3],
     ['audio starts 0.3 s before video', 0.3, 0],

@@ -16,8 +16,18 @@ const input = (over: Partial<AssemblyInput> = {}): AssemblyInput => ({
 describe('blurZoneFilter', () => {
   test('200x100 zone', () =>
     expect(blurZoneFilter({ x: 0, y: 0, w: 200, h: 100 })).toBe(
-      'scale=13:7:flags=area,scale=200:100:flags=neighbor,boxblur=luma_radius=4:luma_power=1:chroma_radius=2:chroma_power=1',
+      // bloc = max(16, round(100 / 6)) = 17 px
+      'scale=12:6:flags=area,scale=200:100:flags=neighbor,boxblur=luma_radius=4:luma_power=1:chroma_radius=2:chroma_power=1',
     ));
+  test('the block grows with the zone (large zoomed text stays unreadable), never below 16 px', () => {
+    expect(blurZoneFilter({ x: 0, y: 0, w: 60, h: 40 })).toMatch(/^scale=4:3:/);        // 16 px
+    expect(blurZoneFilter({ x: 0, y: 0, w: 1200, h: 600 })).toMatch(/^scale=12:6:/);    // 100 px
+    const blocks = [50, 100, 200, 400, 800].map((h) => {
+      const m = /^scale=(\d+):(\d+):/.exec(blurZoneFilter({ x: 0, y: 0, w: h, h }))!;
+      return h / Number(m[2]);
+    });
+    for (let i = 1; i < blocks.length; i++) expect(blocks[i]).toBeGreaterThanOrEqual(blocks[i - 1]);
+  });
   test('8x8 zone keeps a chroma blur', () =>
     expect(blurZoneFilter({ x: 10, y: 10, w: 8, h: 8 })).toMatch(/^scale=1:1:flags=area,scale=8:8:flags=neighbor,.*chroma_radius=2:chroma_power=1$/));
   test('boxblur omitted when chroma radius < 1', () =>

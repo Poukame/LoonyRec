@@ -166,6 +166,7 @@ app.whenReady().then(async () => {
     try {
       return await assembleJournal(journal, store.dir(id), onProgress, {
         run: (args, totalSec, cb) => runAssembly(args, totalSec, cb, launchers.assembly(job.abort.signal)),
+        aborted: () => job.abort.signal.aborted,
       });
     } finally {
       if (runningAssembly === job) runningAssembly = null;

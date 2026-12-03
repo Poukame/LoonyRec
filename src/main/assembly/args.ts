@@ -22,11 +22,15 @@ const WEBCAM_DEFAULT: Size = { w: 1280, h: 720 };
 /** Nombre pour une chaîne de filtres : au plus 3 décimales, jamais de notation exponentielle. */
 const num = (v: number): string => String(Number(v.toFixed(3)));
 
-/** Pixellisation (blocs de 16 px) puis flou : appliqué au crop de la zone (yuv420p). */
+/**
+ * Pixellisation puis flou : appliqué au crop de la zone (yuv420p). Le bloc grandit avec la zone
+ * (au moins 16 px, environ un sixième du petit côté) : un texte agrandi reste illisible.
+ */
 export function blurZoneFilter(local: Rect): string {
   const { w, h } = local;
+  const block = Math.max(16, Math.round(Math.min(w, h) / 6));
   const parts = [
-    `scale=${Math.ceil(w / 16)}:${Math.ceil(h / 16)}:flags=area`,
+    `scale=${Math.ceil(w / block)}:${Math.ceil(h / block)}:flags=area`,
     `scale=${w}:${h}:flags=neighbor`,
   ];
   const r = Math.min(4, Math.floor(Math.min(w, h) / 2));

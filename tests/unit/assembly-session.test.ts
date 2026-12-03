@@ -99,4 +99,65 @@ describe('assembleJournal', () => {
     expect(f.remove).toHaveBeenCalledWith('/out/my-loom_x.part.mp4');
     expect(f.remove).toHaveBeenCalledWith('/out/my-loom_x_webcam.part.mp4');
   });
+
+  describe('repli logiciel (h264_vaapi en échec)', () => {
+    const encoderOf = (args: string[]): string => args[args.indexOf('-c:v') + 1];
+    const vaapi = () => journal({ encoder: 'h264_vaapi' });
+
+    test('le principal échoue en VAAPI : relancé en libx264, puis la webcam directement en libx264', async () => {
+      const f = fs();
+      const runs: Array<{ out: string; enc: string; device: boolean }> = [];
+      const run = vi.fn(async (args: string[]) => {
+        runs.push({ out: args[args.length - 1], enc: encoderOf(args), device: args.includes('-vaapi_device') });
+        if (encoderOf(args) === 'h264_vaapi') throw new Error('ffmpeg a échoué (code 1) : vaapi');
+      });
+      const r = await assembleJournal(vaapi(), '/d', () => undefined, { probe, run, ...f });
+      expect(r.mainPath).toBe('/out/my-loom_x.mp4');
+      expect(runs).toEqual([
+        { out: '/out/my-loom_x.part.mp4', enc: 'h264_vaapi', device: true },
+        { out: '/out/my-loom_x.part.mp4', enc: 'libx264', device: false },
+        { out: '/out/my-loom_x_webcam.part.mp4', enc: 'libx264', device: false },
+      ]);
+      expect(f.ops).toEqual([
+        'rm /out/my-loom_x.part.mp4', // .part du premier essai retiré avant la relance
+        'rename /out/my-loom_x.part.mp4 -> /out/my-loom_x.mp4',
+        'rename /out/my-loom_x_webcam.part.mp4 -> /out/my-loom_x_webcam.mp4',
+      ]);
+    });
+
+    test('seule la webcam échoue en VAAPI : elle est relancée en libx264', async () => {
+      const f = fs();
+      const encs: string[] = [];
+      const run = vi.fn(async (args: string[]) => {
+        encs.push(encoderOf(args));
+        if (encs.length === 2) throw new Error('ffmpeg a échoué');
+      });
+      await assembleJournal(vaapi(), '/d', () => undefined, { probe, run, ...f });
+      expect(encs).toEqual(['h264_vaapi', 'h264_vaapi', 'libx264']);
+      expect(f.rename).toHaveBeenCalledTimes(2);
+    });
+
+    test('libx264 échoue aussi : erreur propagée, .part supprimés', async () => {
+      const f = fs();
+      const run = vi.fn(async () => { throw new Error('ffmpeg a échoué'); });
+      await expect(assembleJournal(vaapi(), '/d', () => undefined, { probe, run, ...f })).rejects.toThrow('ffmpeg a échoué');
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(f.rename).not.toHaveBeenCalled();
+      expect(f.ops.slice(-2)).toEqual(['rm /out/my-loom_x.part.mp4', 'rm /out/my-loom_x_webcam.part.mp4']);
+    });
+
+    test('assemblage interrompu (fermeture de l\'appli) : pas de relance', async () => {
+      const f = fs();
+      const run = vi.fn(async () => { throw new Error('assemblage interrompu'); });
+      await expect(assembleJournal(vaapi(), '/d', () => undefined, { probe, run, aborted: () => true, ...f })).rejects.toThrow('interrompu');
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    test('déjà en libx264 : aucun nouvel essai', async () => {
+      const f = fs();
+      const run = vi.fn(async () => { throw new Error('ffmpeg a échoué'); });
+      await expect(assembleJournal(journal(), '/d', () => undefined, { probe, run, ...f })).rejects.toThrow();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+  });
 });

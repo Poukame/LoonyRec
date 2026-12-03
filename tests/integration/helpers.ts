@@ -104,10 +104,11 @@ export function findFont(): string | null {
   return walk('/usr/share/fonts');
 }
 
-/** Faux fichier de capture : fond blanc, lignes de texte noir 14 px commençant en (x, y). */
-export function makeTextCapture(path: string, font: string, lines: string[], at: { x: number; y: number }): void {
+/** Faux fichier de capture : fond blanc, lignes de texte noir de `size` px (14 par défaut) commençant en (x, y). */
+export function makeTextCapture(path: string, font: string, lines: string[], at: { x: number; y: number }, size = 14): void {
+  const step = Math.round(size * 1.3);
   const draw = lines.map((l, i) =>
-    `drawtext=fontfile=${font}:fontsize=14:fontcolor=black:x=${at.x}:y=${at.y + i * 18}:text='${l}'`);
+    `drawtext=fontfile=${font}:fontsize=${size}:fontcolor=black:x=${at.x}:y=${at.y + i * step}:text='${l}'`);
   execFileSync('ffmpeg', [...FF, '-f', 'lavfi', '-i', ['color=c=white:s=640x360:r=30', ...draw].join(','),
     '-t', '1.5', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', path]);
 }
