@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from 'vitest';
-import { BLUR_ATTR, BLUR_CSS, BlurState } from '../../extension/src/blur-state';
+import { BLUR_ATTR, BLUR_CSS, BlurState, blurRule } from '../../extension/src/blur-state';
 
 const LIST = '<ul><li>1</li><li>2</li><li>3</li></ul>';
 
@@ -90,6 +90,36 @@ test('toggling an already-listed selector adds no duplicate', () => {
   const a = new BlurState(document);
   a.toggle(lis[0]);
   lis[0].removeAttribute(BLUR_ATTR);
+  // Toujours flouté par la feuille de style (son sélecteur est dans la liste) : le clic retire le flou.
+  a.toggle(lis[0]);
+  expect(a.selectors.length).toBe(0);
   a.toggle(lis[0]);
   expect(a.selectors.length).toBe(1);
+});
+
+test('blurRule: one rule for every valid selector; an invalid one is dropped alone', () => {
+  expect(blurRule(['ul > li:nth-of-type(2)', 'li:::bad', 'a{}', '#x'], document))
+    .toBe('ul > li:nth-of-type(2),#x{filter:blur(12px)!important}');
+  expect(blurRule([], document)).toBe('');
+  // Autre sélecteur invalide : happy-dom met en cache un échec d'analyse (Chromium relève l'erreur à chaque fois).
+  expect(blurRule(['p::::x'], document)).toBe('');
+});
+
+test('onListChange fires on toggle, load and clear', () => {
+  const state = new BlurState(document);
+  const seen: string[][] = [];
+  state.onListChange((s) => seen.push(s));
+  state.toggle(document.querySelectorAll('li')[0]);
+  state.load(['#a']);
+  state.clear();
+  expect(seen.map((s) => s.length)).toEqual([1, 1, 0]);
+});
+
+test('an element blurred only by its selector (not yet re-marked) is un-blurred by a click', () => {
+  const state = new BlurState(document, ['ul > li:nth-of-type(2)']);
+  const li = document.querySelectorAll('li')[1];
+  expect(li.hasAttribute(BLUR_ATTR)).toBe(false); // re-rendered, attribute not re-applied yet
+  state.toggle(li);
+  expect(state.selectors).toEqual([]);
+  expect(li.hasAttribute(BLUR_ATTR)).toBe(false);
 });

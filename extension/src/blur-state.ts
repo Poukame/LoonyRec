@@ -3,11 +3,31 @@ import { cssPath } from './selector';
 export const BLUR_ATTR = 'data-myloom-blur';
 export const BLUR_CSS = `[${BLUR_ATTR}]{filter:blur(12px)!important}`;
 
+const isValidSelector = (doc: Document, sel: string): boolean => {
+  try {
+    doc.querySelector(sel);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Règle CSS floutant tout ce que désignent les sélecteurs ('' si aucun) : un nœud re-rendu est flouté dès
+ * que les styles s'appliquent, sans attendre la réapplication de l'attribut. Chaque sélecteur est vérifié
+ * seul : un sélecteur invalide rendrait la règle entière invalide.
+ */
+export function blurRule(selectors: string[], doc: Document): string {
+  const valid = selectors.filter((s) => isValidSelector(doc, s));
+  return valid.length ? `${valid.join(',')}{filter:blur(12px)!important}` : '';
+}
+
 type Listener = (selectors: string[]) => void;
 
 export class BlurState {
   private list: string[];
   private listeners: Listener[] = [];
+  private listListeners: Listener[] = [];
   // Sélecteur enregistré au moment du clic : le DOM a pu bouger depuis.
   private readonly recorded = new WeakMap<Element, string>();
 
@@ -23,7 +43,8 @@ export class BlurState {
   }
 
   toggle(el: Element): void {
-    if (el.hasAttribute(BLUR_ATTR)) {
+    // Flouté par l'attribut ou, avant sa réapplication, par la feuille de style (sélecteur enregistré).
+    if (el.hasAttribute(BLUR_ATTR) || this.list.some((s) => this.matchesSelf(s, el))) {
       el.removeAttribute(BLUR_ATTR);
       const own = new Set([cssPath(el), this.recorded.get(el)]);
       this.list = this.list.filter((s) => !own.has(s) && !this.matches(s, el));
@@ -40,6 +61,7 @@ export class BlurState {
   load(selectors: string[]): void {
     this.doc.querySelectorAll(`[${BLUR_ATTR}]`).forEach((e) => e.removeAttribute(BLUR_ATTR));
     this.list = [...selectors];
+    this.emitList();
     this.applyAll();
   }
 
@@ -63,8 +85,22 @@ export class BlurState {
     }
   }
 
+  /** Changement à sauvegarder (clic, effacement). */
   onChange(cb: Listener): void {
     this.listeners.push(cb);
+  }
+
+  /** Tout changement de la liste, chargement compris (feuille de style à reconstruire). */
+  onListChange(cb: Listener): void {
+    this.listListeners.push(cb);
+  }
+
+  private matchesSelf(sel: string, el: Element): boolean {
+    try {
+      return el.matches(sel);
+    } catch {
+      return false;
+    }
   }
 
   private matches(sel: string, el: Element): boolean {
@@ -75,7 +111,13 @@ export class BlurState {
     }
   }
 
+  private emitList(): void {
+    const snapshot = this.selectors;
+    for (const cb of this.listListeners) cb(snapshot);
+  }
+
   private emit(): void {
+    this.emitList();
     const snapshot = this.selectors;
     for (const cb of this.listeners) cb(snapshot);
   }

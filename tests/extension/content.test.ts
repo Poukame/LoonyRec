@@ -16,6 +16,8 @@ function fakeKV(initial: Record<string, string[]> = {}) {
   return { kv, m };
 }
 
+const started: Array<{ stop(): void }> = [];
+
 function setup(initial: Record<string, string[]> = {}, loc = { origin: 'https://a.com', pathname: '/x' }) {
   const { kv, m } = fakeKV(initial);
   let handler: (msg: { type?: string }) => void = () => {};
@@ -25,6 +27,7 @@ function setup(initial: Record<string, string[]> = {}, loc = { origin: 'https://
     getLocation: () => loc,
     runtime: { onMessage: { addListener: (cb) => (handler = cb) } },
   });
+  started.push(content);
   return { kv, m, content, loc, send: (type: string) => handler({ type }) };
 }
 
@@ -35,8 +38,10 @@ beforeEach(() => {
   document.body.innerHTML = LIST;
 });
 afterEach(() => {
+  for (const c of started.splice(0)) c.stop();
   vi.useRealTimers();
   document.head.innerHTML = '';
+  document.querySelectorAll('style').forEach((e) => e.remove());
 });
 
 test('saved selectors are loaded and applied', async () => {
@@ -116,6 +121,55 @@ test('URL change (pushState) loads the selectors of the new key and saves under 
   expect(lis[2].hasAttribute(BLUR_ATTR)).toBe(true);
   content.state.toggle(lis[1]);
   expect(kv.set).toHaveBeenLastCalledWith('https://a.com/y', expect.arrayContaining([expect.stringContaining('li:nth-of-type(2)')]));
+});
+
+/** Règle injectée (feuille de style construite à partir des sélecteurs), '' si aucune. */
+const sheetText = (): string => document.querySelector('style[data-myloom-blur-sheet]')?.textContent ?? '';
+
+test('a re-rendered node is blurred at once by the stylesheet, without waiting for the debounce', async () => {
+  const { content } = setup({ 'https://a.com/x': ['ul > li:nth-of-type(2)'] });
+  await content.ready;
+  document.querySelector('ul')!.innerHTML = '<li>1</li><li>2</li><li>3</li>';
+  const li = document.querySelectorAll('li')[1];
+  expect(li.hasAttribute(BLUR_ATTR)).toBe(false); // attribute only after the debounce
+  const rule = sheetText();
+  expect(rule).toBe('ul > li:nth-of-type(2){filter:blur(12px)!important}');
+  expect(li.matches(rule.slice(0, rule.indexOf('{')))).toBe(true);
+  expect(getComputedStyle(li).filter).toBe('blur(12px)');
+  expect(getComputedStyle(document.querySelectorAll('li')[0]).filter).not.toBe('blur(12px)');
+});
+
+test('an invalid saved selector does not stop the others from being blurred', async () => {
+  const { content } = setup({ 'https://a.com/x': ['li:::bad', 'ul > li:nth-of-type(3)'] });
+  await content.ready;
+  expect(sheetText()).toBe('ul > li:nth-of-type(3){filter:blur(12px)!important}');
+});
+
+test('the stylesheet follows toggles, clear and page changes', async () => {
+  const { content, loc } = setup({ 'https://a.com/y': ['ul > li:nth-of-type(3)'] });
+  await content.ready;
+  expect(sheetText()).toBe('');
+  content.state.toggle(document.querySelectorAll('li')[0]);
+  expect(sheetText()).toContain('li:nth-of-type(1)');
+  content.state.clear();
+  expect(sheetText()).toBe('');
+  loc.pathname = '/y';
+  await content.checkKey();
+  expect(sheetText()).toBe('ul > li:nth-of-type(3){filter:blur(12px)!important}');
+});
+
+test('document_start: the stylesheet is installed before <body> exists and put back if removed', async () => {
+  const body = document.body;
+  body.remove();
+  const { content } = setup({ 'https://a.com/x': ['ul > li:nth-of-type(2)'] });
+  await content.ready;
+  const sheet = document.querySelector('style[data-myloom-blur-sheet]')!;
+  expect(sheet.isConnected).toBe(true);
+  expect(sheetText()).toContain('li:nth-of-type(2)');
+  document.documentElement.appendChild(body);
+  sheet.remove();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(document.querySelector('style[data-myloom-blur-sheet]')).not.toBeNull();
 });
 
 test('works when document.body is null', async () => {

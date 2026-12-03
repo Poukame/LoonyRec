@@ -1,4 +1,4 @@
-import { BLUR_CSS, BlurState } from './blur-state';
+import { BLUR_CSS, BlurState, blurRule } from './blur-state';
 import { pageKey, type KV } from './blur-store';
 import { createToolbar, type Toolbar } from './toolbar';
 
@@ -18,17 +18,30 @@ export interface Content {
   /** Charge les sélecteurs de l'URL courante si elle a changé (SPA). */
   checkKey(): Promise<void>;
   ready: Promise<void>;
+  /** Arrête l'observation de la page (tests). */
+  stop(): void;
 }
 
 export function startContent({ doc, kv, getLocation, runtime }: ContentOptions): Content {
   const win = doc.defaultView;
   let key = pageKey(getLocation());
 
+  // Lancé à document_start : <head> et <body> peuvent ne pas encore exister, <html> si.
+  const container = (): Element | null => doc.head ?? doc.documentElement;
   const style = doc.createElement('style');
   style.textContent = BLUR_CSS;
-  (doc.head ?? doc.documentElement).appendChild(style);
+  // Feuille construite à partir des sélecteurs : floute les nœuds (re)créés dès leur affichage.
+  const sheet = doc.createElement('style');
+  sheet.setAttribute('data-myloom-blur-sheet', '');
+  const ensureStyles = (): void => {
+    for (const el of [style, sheet]) if (!el.isConnected) container()?.appendChild(el);
+  };
+  ensureStyles();
 
   const state = new BlurState(doc);
+  state.onListChange((selectors) => {
+    sheet.textContent = blurRule(selectors, doc);
+  });
   state.onChange((selectors) => {
     const k = pageKey(getLocation());
     void (selectors.length ? kv.set(k, selectors) : kv.remove(k));
@@ -70,7 +83,12 @@ export function startContent({ doc, kv, getLocation, runtime }: ContentOptions):
   };
 
   // childList + subtree seulement : les attributs (data-myloom-blur) ne bouclent pas.
-  new MutationObserver(schedule).observe(doc.body ?? doc.documentElement, {
+  // Une page qui retire nos feuilles de style les retrouve aussitôt (sans attendre l'anti-rebond).
+  const observer = new MutationObserver(() => {
+    ensureStyles();
+    schedule();
+  });
+  observer.observe(doc.body ?? doc.documentElement, {
     childList: true,
     subtree: true,
   });
@@ -85,5 +103,9 @@ export function startContent({ doc, kv, getLocation, runtime }: ContentOptions):
     });
   });
 
-  return { state, toolbar, checkKey, ready };
+  const stop = (): void => {
+    observer.disconnect();
+    clearTimeout(timer);
+  };
+  return { state, toolbar, checkKey, ready, stop };
 }
