@@ -17,9 +17,10 @@ const BUTTONS: BarButton[] = ['pauseResume', 'blur', 'stop'];
 export function createControlBar(): ControlBar {
   const win = new BrowserWindow({
     width: BAR_SIZE.w, height: BAR_SIZE.h,
-    transparent: true, frame: false, resizable: false, movable: true, minimizable: false,
+    transparent: true, frame: false, resizable: false, movable: false, minimizable: false,
     maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true,
-    hasShadow: false, focusable: true, show: false,
+    // Non focusable : un clic sur un bouton ne retire pas le focus clavier à l'application filmée (vérifié sous X11).
+    hasShadow: false, focusable: false, show: false,
     backgroundColor: '#00000000',
     title: 'my-loom barre',
     webPreferences: {

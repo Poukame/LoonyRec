@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyCapturedShortcut, canStart, defaultDisplayId, duplicateMessages, fileName, patchLast,
-  progressPercent, recoveryBannerText, shortcutLabel, subPickers,
+  progressPercent, recoveryBannerText, shortcutLabel, shortcutStartBlocker, subPickers,
 } from '../../src/shared/home-model';
 import { defaultSettings } from '../../src/main/settings';
 import type { DisplayInfo } from '../../src/shared/types';
@@ -82,4 +82,24 @@ describe('divers', () => {
     expect(progressPercent(NaN)).toBe(0);
   });
   test('fileName', () => expect(fileName('/a/b/c.mp4')).toBe('c.mp4'));
+});
+
+describe('shortcutStartBlocker (raccourci « démarrer »)', () => {
+  const sel = { windowXid: null, zone: null, cameraId: null, windowGone: false };
+  test('plein écran : jamais bloqué', () => {
+    expect(shortcutStartBlocker('fullscreen', sel)).toBeNull();
+  });
+  test('fenêtre : choix requis ; fenêtre disparue signalée', () => {
+    expect(shortcutStartBlocker('window', sel)).toBe('Pour démarrer avec le raccourci, choisissez d\'abord une fenêtre.');
+    expect(shortcutStartBlocker('window', { ...sel, windowGone: true })).toBe('La fenêtre choisie n\'existe plus : choisissez-en une autre.');
+    expect(shortcutStartBlocker('window', { ...sel, windowXid: 42 })).toBeNull();
+  });
+  test('zone : choix requis', () => {
+    expect(shortcutStartBlocker('zone', sel)).toBe('Pour démarrer avec le raccourci, choisissez d\'abord une zone.');
+    expect(shortcutStartBlocker('zone', { ...sel, zone: { x: 0, y: 0, w: 10, h: 10 } })).toBeNull();
+  });
+  test('webcam seule : caméra requise', () => {
+    expect(shortcutStartBlocker('webcam', sel)).toBe('Pour démarrer en mode Webcam seule, choisissez d\'abord une caméra.');
+    expect(shortcutStartBlocker('webcam', { ...sel, cameraId: 'c' })).toBeNull();
+  });
 });

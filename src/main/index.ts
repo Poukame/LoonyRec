@@ -1,20 +1,22 @@
-import { access } from 'node:fs/promises';
+import { rmSync } from 'node:fs';
+import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, globalShortcut, Notification, screen, session } from 'electron';
-import { fileName, SHORTCUT_NAMES } from '../shared/home-model';
+import { fileName, refusedShortcutsMessage } from '../shared/home-model';
 import { IPC } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type ControlInput } from '../shared/recording-ui';
 import type { DisplayInfo, Rect, RecState, Shortcuts } from '../shared/types';
-import { assembleJournal } from './assembly/session';
+import { assembleJournal, outputPaths } from './assembly/session';
+import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
 import { RecordingController, type RecordingConfig } from './recording/controller';
 import { bubbleConstraintFor, captureRectFor, parseStartRequest } from './recording/start-request';
 import { SessionStore } from './session/store';
 import { nextOutputBase, validateOutputDir } from './settings';
 import { createSettingsService, type SettingsService } from './settings-service';
-import { applyShortcuts, refusedShortcuts } from './shortcuts';
+import { applyShortcuts, createShortcutKeeper, refusedShortcuts } from './shortcuts';
 import { detectEncoder } from './system/encoder';
-import { run } from './system/exec';
+import { canUseParentDeathSignal, parentDeathLaunch } from './system/pdeathsig';
 import { listMics, systemAudioSource } from './system/pactl';
 import { activateWindow, getWindowRect } from './system/x11';
 import { createRecordingTray } from './tray';
@@ -39,14 +41,31 @@ const freeOutputBase = (dir: string): Promise<string> => nextOutputBase(dir, new
   async (mp4) => (await exists(mp4)) || exists(mp4.replace(/\.mp4$/, '_webcam.mp4')));
 
 /**
- * ffmpeg de capture lancé via `setpriv --pdeathsig INT` quand c'est possible : si l'appli meurt (crash,
- * kill -9), ffmpeg reçoit SIGINT, finalise son fichier et s'arrête au lieu de continuer à filmer l'écran.
+ * Les ffmpeg sont liés à la vie de l'appli (voir system/pdeathsig) : si elle meurt (crash, kill -9),
+ * la capture reçoit un seul SIGINT (elle finalise son fichier et cesse de filmer l'écran) et
+ * l'assemblage SIGKILL (son `.part.mp4` est abandonné, jamais pris pour une vidéo finale).
  */
-async function captureLauncher(): Promise<(args: string[]) => CaptureHandle> {
-  const ok = await run('setpriv', ['--pdeathsig', 'INT', 'true']).then(() => true, () => false);
-  if (!ok) console.warn('[capture] setpriv --pdeathsig indisponible : ffmpeg survivrait à un crash de l\'appli');
-  return ok ? (args) => startCapture(['--pdeathsig', 'INT', 'ffmpeg', ...args], 'setpriv') : (args) => startCapture(args);
+async function ffmpegLaunchers(): Promise<{
+  capture(args: string[]): CaptureHandle;
+  assembly(signal: AbortSignal): { bin: string; prefix: string[]; signal: AbortSignal };
+}> {
+  if (!(await canUseParentDeathSignal())) {
+    console.warn('[ffmpeg] setpriv --pdeathsig indisponible : ffmpeg survivrait à un crash de l\'appli');
+    return { capture: (args) => startCapture(args), assembly: (signal) => ({ bin: 'ffmpeg', prefix: [], signal }) };
+  }
+  const assemblyPrefix = parentDeathLaunch([], 'KILL').args;
+  return {
+    capture: (args) => {
+      const l = parentDeathLaunch(args, 'INT');
+      return startCapture(l.args, l.bin);
+    },
+    assembly: (signal) => ({ bin: 'setpriv', prefix: assemblyPrefix, signal }),
+  };
 }
+
+/** Assemblage en cours (au plus un) : interrompu à la fermeture de l'appli, ses `.part.mp4` supprimés. */
+let runningAssembly: { abort: AbortController; parts: string[] } | null = null;
+let quitting = false;
 
 function liveDisplays(): DisplayInfo[] {
   const all = screen.getAllDisplays();
@@ -72,7 +91,7 @@ app.whenReady().then(async () => {
     callback(permission === 'media');
   });
   const settingsService = createSettingsService(join(app.getPath('userData'), 'settings.json'), app.getPath('desktop'));
-  const [encoder, settings, launchCapture] = await Promise.all([detectEncoder(), settingsService.get(), captureLauncher()]);
+  const [encoder, settings, launchers] = await Promise.all([detectEncoder(), settingsService.get(), ffmpegLaunchers()]);
   console.info(`[démarrage] encodeur de capture : ${encoder}`);
   const store = new SessionStore(join(app.getPath('userData'), 'sessions'));
 
@@ -131,10 +150,19 @@ app.whenReady().then(async () => {
     notify('Vidéo prête', fileName(r.mainPath));
   };
 
-  /** Lit le journal (sérialisé avec les écritures) et assemble la session. */
+  /** Lit le journal (sérialisé avec les écritures) et assemble la session (ffmpeg suivi, tué à la fermeture). */
   const assembleSession = async (id: string, onProgress: (r: number) => void) => {
     const journal = await store.update(id, (j) => { if (j.status === 'recording') j.status = 'stopped'; });
-    return assembleJournal(journal, store.dir(id), onProgress);
+    const p = outputPaths(journal.outputBase);
+    const job = { abort: new AbortController(), parts: [p.mainPart, p.webcamPart] };
+    runningAssembly = job;
+    try {
+      return await assembleJournal(journal, store.dir(id), onProgress, {
+        run: (args, totalSec, cb) => runAssembly(args, totalSec, cb, launchers.assembly(job.abort.signal)),
+      });
+    } finally {
+      if (runningAssembly === job) runningAssembly = null;
+    }
   };
 
   const controller = new RecordingController({
@@ -152,7 +180,7 @@ app.whenReady().then(async () => {
     display: X_DISPLAY,
     validateOutputDir,
     nextOutputBase: freeOutputBase,
-    startCapture: launchCapture,
+    startCapture: launchers.capture,
     webcam: bubble.webcam,
     countdown: () => overlay.countdown(capture.rect),
     assemble: assembleSession,
@@ -191,7 +219,10 @@ app.whenReady().then(async () => {
     switch (actionFor(input, controller.state)) {
       case 'start':
         // Même effet que le bouton Démarrer (l'accueil connaît la fenêtre ou la zone choisie).
-        if (!starting && !home.window.isDestroyed()) home.window.webContents.send(IPC.homeStartShortcut);
+        if (!starting && !home.window.isDestroyed()) {
+          showHome();
+          home.window.webContents.send(IPC.homeStartShortcut);
+        }
         break;
       case 'stop': void controller.stop(); break;
       case 'pause': void controller.pause(); break;
@@ -295,26 +326,20 @@ app.whenReady().then(async () => {
     pauseResume: () => control('pauseResume'),
     blur: () => control('blur'),
   };
-  let appliedShortcuts = '';
-  const refusedMessage = (keys: Array<keyof Shortcuts>): string =>
-    `Raccourci indisponible (déjà utilisé par une autre application) : ${keys.map((k) => SHORTCUT_NAMES[k]).join(', ')}.`;
-  const reapplyShortcuts = (s: Shortcuts): Array<keyof Shortcuts> => {
-    const key = JSON.stringify(s);
-    if (key === appliedShortcuts) return [];
-    appliedShortcuts = key;
+  const shortcuts = createShortcutKeeper((s: Shortcuts) => {
     const refused = applyShortcuts(s, shortcutHandlers);
     if (refused.length > 0) console.warn('[raccourcis] refusés :', refused);
     return refused;
-  };
-  const refusedAtStart = reapplyShortcuts(settings.shortcuts);
+  });
+  shortcuts.sync(settings.shortcuts);
 
-  /** Les réglages enregistrés depuis l'accueil ré-appliquent les raccourcis. */
+  /** Chaque enregistrement des réglages ré-applique (ou retente) les raccourcis ; un refus est affiché. */
   const homeSettings: SettingsService = {
     ...settingsService,
     async transact(fn) {
       const result = await settingsService.transact(fn);
-      const refused = reapplyShortcuts((await settingsService.get()).shortcuts);
-      if (refused.length > 0) home.events.error(refusedMessage(refused));
+      const refused = shortcuts.sync((await settingsService.get()).shortcuts);
+      if (refused.length > 0) home.events.error(refusedShortcutsMessage(refused));
       return result;
     },
   };
@@ -327,14 +352,39 @@ app.whenReady().then(async () => {
     startRecording: (cfg) => startRecording(cfg),
     finalizeSession,
   });
+  // Pendant un enregistrement ou un assemblage, fermer l'accueil le masque (l'appli continue) ;
+  // il réapparaît à la fin. Hors de ces moments (ou quand l'appli se ferme), il ferme l'appli.
+  home.window.on('close', (e) => {
+    if (quitting || (controller.state === 'idle' && !finalizing && !starting)) return;
+    e.preventDefault();
+    home.window.hide();
+    if (controller.state === 'assembling' || finalizing) {
+      notify('my-loom', 'L\'assemblage continue en arrière-plan : une notification s\'affichera à la fin.');
+    }
+  });
   home.window.on('closed', () => app.quit());
-  if (refusedAtStart.length > 0) {
-    home.window.webContents.once('did-finish-load', () => home.events.error(refusedMessage(refusedAtStart)));
-  }
+  // Raccourcis refusés : rappelés à chaque chargement de l'accueil (au démarrage notamment).
+  home.window.webContents.on('did-finish-load', () => {
+    const refused = shortcuts.refused();
+    if (refused.length > 0) home.events.error(refusedShortcutsMessage(refused));
+  });
 
   const unfinished = await store.listUnfinished();
   if (unfinished.length > 0) console.info(`[démarrage] ${unfinished.length} enregistrement(s) interrompu(s) à reprendre`);
+  // Fichiers .part.mp4 laissés par un assemblage interrompu (crash) : jamais des vidéos finales.
+  for (const j of unfinished) {
+    const p = outputPaths(j.outputBase);
+    await Promise.all([rm(p.mainPart, { force: true }), rm(p.webcamPart, { force: true })]).catch(() => undefined);
+  }
 });
 
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('before-quit', () => { quitting = true; });
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  const job = runningAssembly;
+  if (job) {
+    job.abort.abort(); // SIGKILL de l'ffmpeg d'assemblage
+    for (const p of job.parts) rmSync(p, { force: true });
+  }
+});
 app.on('window-all-closed', () => app.quit());

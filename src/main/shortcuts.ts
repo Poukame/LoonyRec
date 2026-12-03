@@ -51,6 +51,26 @@ export function createShortcuts(gs: ShortcutRegistry) {
   };
 }
 
+/**
+ * Garde les raccourcis synchronisés avec les réglages : ré-applique quand ils changent, et retente
+ * tant qu'un raccourci est refusé (l'autre application a pu le libérer entre-temps).
+ */
+export function createShortcutKeeper(apply: (s: Shortcuts) => Array<keyof Shortcuts>) {
+  let applied = '';
+  let refused: Array<keyof Shortcuts> = [];
+  return {
+    /** Renvoie les raccourcis actuellement refusés. */
+    sync(s: Shortcuts): Array<keyof Shortcuts> {
+      const key = JSON.stringify(s);
+      if (key === applied && refused.length === 0) return [];
+      applied = key;
+      refused = apply(s);
+      return [...refused];
+    },
+    refused: (): Array<keyof Shortcuts> => [...refused],
+  };
+}
+
 let shared: ReturnType<typeof createShortcuts> | null = null;
 const electronShortcuts = (): ReturnType<typeof createShortcuts> => (shared ??= createShortcuts(globalShortcut));
 

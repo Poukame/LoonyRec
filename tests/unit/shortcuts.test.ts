@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
 
 vi.mock('electron', () => ({ globalShortcut: {} }));
-const { createShortcuts } = await import('../../src/main/shortcuts');
+const { createShortcuts, createShortcutKeeper } = await import('../../src/main/shortcuts');
+const { refusedShortcutsMessage } = await import('../../src/shared/home-model');
 
 /** Registre factice : `taken` = accélérateurs pris par une autre application. */
 function fakeRegistry(taken: string[] = []) {
@@ -77,5 +78,38 @@ describe('refused (sonde des raccourcis modifiés)', () => {
 
   test('accélérateur invalide → refusé', () => {
     expect(createShortcuts(fakeRegistry()).refused({ ...S, blur: 'bad' }, ['blur'])).toEqual(['blur']);
+  });
+});
+
+describe('createShortcutKeeper', () => {
+  test('n\'applique qu\'une fois des raccourcis inchangés tant que rien n\'est refusé', () => {
+    const apply = vi.fn(() => [] as Array<'startStop' | 'pauseResume' | 'blur'>);
+    const k = createShortcutKeeper(apply);
+    k.sync(S); k.sync({ ...S });
+    expect(apply).toHaveBeenCalledTimes(1);
+    k.sync({ ...S, blur: 'Ctrl+K' });
+    expect(apply).toHaveBeenCalledTimes(2);
+  });
+
+  test('un raccourci refusé est retenté à chaque synchronisation, même inchangé', () => {
+    let taken = true;
+    const apply = vi.fn(() => (taken ? ['blur' as const] : []));
+    const k = createShortcutKeeper(apply);
+    expect(k.sync(S)).toEqual(['blur']);
+    expect(k.refused()).toEqual(['blur']);
+    expect(k.sync(S)).toEqual(['blur']);
+    taken = false;
+    expect(k.sync(S)).toEqual([]);
+    expect(k.refused()).toEqual([]);
+    k.sync(S);
+    expect(apply).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('refusedShortcutsMessage', () => {
+  test('nomme les actions concernées', () => {
+    expect(refusedShortcutsMessage(['blur'])).toBe('Ce raccourci est déjà utilisé par une autre application : Blur.');
+    expect(refusedShortcutsMessage(['startStop', 'pauseResume']))
+      .toBe('Ces raccourcis sont déjà utilisés par une autre application : Démarrer / arrêter, Pause / reprise.');
   });
 });

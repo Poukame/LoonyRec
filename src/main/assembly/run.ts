@@ -3,13 +3,21 @@ import { spawn } from 'node:child_process';
 const STDERR_KEEP = 4096;
 const STDERR_LINES = 10;
 
+/** Lancement : `bin` + `prefix` précèdent les arguments ffmpeg (ex. setpriv --pdeathsig) ; `signal` tue ffmpeg. */
+export interface AssemblyLaunch { bin?: string; prefix?: string[]; signal?: AbortSignal }
+
 /**
  * Lance ffmpeg (args de buildAssemblyArgs, avec `-progress pipe:1`) et remonte la progression
  * (0..1) d'après `out_time_us=` / `out_time_ms=` (tous deux en microsecondes).
+ * Un `signal` déclenché tue ffmpeg (SIGKILL) et rejette « assemblage interrompu ».
  */
-export function runAssembly(args: string[], totalSec: number, onProgress: (ratio: number) => void): Promise<void> {
+export function runAssembly(
+  args: string[], totalSec: number, onProgress: (ratio: number) => void, launch: AssemblyLaunch = {},
+): Promise<void> {
   return new Promise((resolve, reject) => {
-    const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(launch.bin ?? 'ffmpeg', [...(launch.prefix ?? []), ...args], {
+      stdio: ['ignore', 'pipe', 'pipe'], signal: launch.signal, killSignal: 'SIGKILL',
+    });
     let stderr = '';
     let pending = '';
     let settled = false;
@@ -38,7 +46,7 @@ export function runAssembly(args: string[], totalSec: number, onProgress: (ratio
     proc.on('error', (e) => {
       if (settled) return;
       settled = true;
-      reject(new Error(`ffmpeg n'a pas pu démarrer : ${e.message}`));
+      reject(new Error(e.name === 'AbortError' ? 'assemblage interrompu' : `ffmpeg n'a pas pu démarrer : ${e.message}`));
     });
     proc.on('close', (code) => {
       if (settled) return;

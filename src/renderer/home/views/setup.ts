@@ -1,12 +1,19 @@
 import { el, nodes, toggle } from '../dom';
 import {
-  canStart, defaultDisplayId, patchLast, shortcutLabel, subPickers, type StartRequest, type WindowInfo,
+  canStart, defaultDisplayId, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
 } from '../../../shared/home-model';
 import type { CaptureMode, DisplayInfo, RecState, Rect, Settings } from '../../../shared/types';
 import { recoveryBanner } from './recovery';
 
 type HomeApi = Window['myloom']['home'];
-export interface SetupCtx { api: HomeApi; recState(): RecState; openSettings(): void }
+/** Fenêtre et zone choisies : gardées par le routeur d'une vue à l'autre (elles ne sont pas dans les réglages). */
+export interface SetupPick { windowXid: number | null; zone: Rect | null }
+export interface SetupCtx {
+  api: HomeApi; recState(): RecState; openSettings(): void;
+  pick: SetupPick;
+  /** Raccourci « démarrer » reçu avant l'affichage de cette vue : démarrer dès que le formulaire est prêt. */
+  autoStart?: boolean;
+}
 export interface SetupView { showError(message: string): void; onState(s: RecState): void; triggerStart(): void }
 
 const MODES: Array<[CaptureMode, string]> = [
@@ -53,7 +60,9 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     errorBox.textContent = message;
   };
   let refreshStart: () => void = () => undefined;
-  let triggerStart: () => void = () => undefined;
+  // Avant la construction du formulaire, un raccourci « démarrer » est mémorisé puis exécuté une fois prêt.
+  let pendingStart = ctx.autoStart === true;
+  let triggerStart: () => void = () => { pendingStart = true; };
 
   const refreshRecovery = (): void => {
     ctx.api.listUnfinished().then((list) => {
@@ -79,8 +88,9 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     let settings = initial;
     let zoneCount = zones0.length;
     let windows: WindowInfo[] = [];
-    let windowXid: number | null = null;
-    let zone: Rect | null = null;
+    let windowXid: number | null = ctx.pick.windowXid;
+    let zone: Rect | null = ctx.pick.zone;
+    let windowGone = false;
     let windowsError = '';
 
     // Les choix ne désignant plus rien (caméra débranchée, écran retiré) retombent sur « aucun » / la règle par défaut.
@@ -122,7 +132,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         for (const w of windows) {
           grid.append(el('button', {
             type: 'button', class: 'thumb', 'aria-pressed': String(w.xid === windowXid), title: w.title,
-            on: { click: () => { windowXid = w.xid; refreshStart(); drawSub(); } },
+            on: { click: () => { windowXid = ctx.pick.windowXid = w.xid; windowGone = false; refreshStart(); drawSub(); } },
           }, el('img', { src: w.thumbnailDataUrl, alt: '' }), el('span', {}, w.title)));
         }
         sub.append(...nodes(
@@ -136,7 +146,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         const pick = el('button', { type: 'button', class: 'secondary' }, 'Choisir la zone');
         pick.addEventListener('click', () => {
           pick.disabled = true;
-          ctx.api.selectZone().then((r) => { if (r) { zone = r; } drawSub(); refreshStart(); },
+          ctx.api.selectZone().then((r) => { if (r) { zone = ctx.pick.zone = r; } drawSub(); refreshStart(); },
             (e: unknown) => { showError(e instanceof Error ? e.message : String(e)); pick.disabled = false; });
         });
         sub.append(el('div', { class: 'row' }, pick, dims));
@@ -147,7 +157,10 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       try {
         windows = await ctx.api.listWindows();
         windowsError = '';
-        if (windowXid !== null && !windows.some((w) => w.xid === windowXid)) windowXid = null;
+        if (windowXid !== null && !windows.some((w) => w.xid === windowXid)) {
+          windowXid = ctx.pick.windowXid = null;
+          windowGone = true;
+        }
       } catch (e) {
         windows = [];
         windowsError = e instanceof Error ? e.message : String(e);
@@ -178,7 +191,6 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         || !canStart(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId });
     };
     refreshStart();
-    triggerStart = (): void => { if (!start.disabled) start.click(); };
     start.addEventListener('click', () => {
       const l = settings.last;
       const req: StartRequest = {
@@ -211,7 +223,18 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       el('div', { class: 'group' }, blurBtn),
       el('div', { class: 'footer' }, start,
         el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, 'Réglages')));
-    if (settings.last.mode === 'window') void loadWindows();
+    const windowsReady = settings.last.mode === 'window' ? loadWindows() : Promise.resolve();
+
+    // Raccourci « démarrer » : mêmes choix que le bouton ; si un choix manque, on dit lequel au lieu de démarrer.
+    triggerStart = (): void => {
+      void windowsReady.then(() => {
+        if (ctx.recState() !== 'idle') return;
+        const blocker = shortcutStartBlocker(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId, windowGone });
+        if (blocker) showError(blocker);
+        else if (!start.disabled) start.click();
+      });
+    };
+    if (pendingStart) triggerStart();
   }
 
   return { showError, onState: () => refreshStart(), triggerStart: () => triggerStart() };

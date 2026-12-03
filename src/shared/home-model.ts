@@ -51,6 +51,21 @@ export function canStart(mode: CaptureMode, sel: { windowXid: number | null; zon
   return true;
 }
 
+/**
+ * Raccourci « démarrer » : null si l'on peut démarrer avec les derniers choix, sinon le message
+ * expliquant le choix à refaire (`windowGone` : la fenêtre choisie a disparu).
+ */
+export function shortcutStartBlocker(
+  mode: CaptureMode, sel: { windowXid: number | null; zone: Rect | null; cameraId: string | null; windowGone: boolean },
+): string | null {
+  if (mode === 'window' && sel.windowXid === null) {
+    return sel.windowGone ? 'La fenêtre choisie n\'existe plus : choisissez-en une autre.' : 'Pour démarrer avec le raccourci, choisissez d\'abord une fenêtre.';
+  }
+  if (mode === 'zone' && sel.zone === null) return 'Pour démarrer avec le raccourci, choisissez d\'abord une zone.';
+  if (mode === 'webcam' && sel.cameraId === null) return 'Pour démarrer en mode Webcam seule, choisissez d\'abord une caméra.';
+  return null;
+}
+
 const KEY_LABELS: Record<string, string> = { CommandOrControl: 'Ctrl', Shift: 'Maj', Alt: 'Alt', Super: 'Super' };
 /** 'CommandOrControl+Shift+R' → 'Ctrl+Maj+R'. */
 export function shortcutLabel(accelerator: string): string {
@@ -62,6 +77,14 @@ export const SHORTCUT_NAMES: Record<keyof Shortcuts, string> = {
   pauseResume: 'Pause / reprise',
   blur: 'Blur',
 };
+
+/** Message affiché sur l'accueil quand des raccourcis n'ont pas pu être inscrits. */
+export function refusedShortcutsMessage(keys: Array<keyof Shortcuts>): string {
+  const names = keys.map((k) => SHORTCUT_NAMES[k]).join(', ');
+  return keys.length > 1
+    ? `Ces raccourcis sont déjà utilisés par une autre application : ${names}.`
+    : `${SHORTCUT_TAKEN} : ${names}.`;
+}
 
 export interface CaptureOutcome { shortcuts: Shortcuts; error: string | null }
 

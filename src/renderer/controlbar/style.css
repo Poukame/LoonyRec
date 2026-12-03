@@ -25,8 +25,6 @@ html, body {
   gap: 6px;
   flex: 1;
   min-width: 0;
-  -webkit-app-region: drag;
-  cursor: move;
 }
 #dot { width: 10px; height: 10px; border-radius: 50%; background: #9096a6; flex: none; }
 #bar[data-state='recording'] #dot { background: #e74c3c; animation: blink 1.2s steps(2, start) infinite; }
@@ -34,7 +32,6 @@ html, body {
 @keyframes blink { to { opacity: 0.35; } }
 
 button {
-  -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
   gap: 5px;

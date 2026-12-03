@@ -272,4 +272,21 @@ describe('assemblage (ffmpeg réel)', () => {
     const input = mainInput({ w: 320, h: 240 }, [capSeg(join(dir, 'nope.mkv'), 1)], 'nope.mp4');
     await expect(runAssembly(buildAssemblyArgs(input), 1, () => {})).rejects.toThrow(/ffmpeg a échoué.*nope\.mkv/s);
   }, T);
+
+  test('runAssembly : signal → ffmpeg tué, rejet « assemblage interrompu »', async () => {
+    const ac = new AbortController();
+    const args = ['-hide_banner', '-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc2=s=160x120:r=30:d=60', '-progress', 'pipe:1', '-f', 'null', '-'];
+    const t0 = Date.now();
+    const p = runAssembly(args, 60, () => {}, { signal: ac.signal });
+    setTimeout(() => ac.abort(), 300);
+    await expect(p).rejects.toThrow('assemblage interrompu');
+    expect(Date.now() - t0).toBeLessThan(5000);
+  }, T);
+
+  test('runAssembly : lancement préfixé (setpriv --pdeathsig)', async () => {
+    const args = ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x120:r=30:d=1', '-progress', 'pipe:1', '-f', 'null', '-'];
+    const seen: number[] = [];
+    await runAssembly(args, 1, (r) => seen.push(r), { bin: 'setpriv', prefix: ['--pdeathsig', 'KILL', 'ffmpeg'] });
+    expect(seen.at(-1)).toBe(1);
+  }, T);
 });
