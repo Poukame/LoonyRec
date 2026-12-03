@@ -1,6 +1,6 @@
 # LoonyRec
 
-Enregistreur d'écran personnel pour Linux/X11, à la Loom : plein écran, fenêtre ou zone, bulle webcam avec flou d'arrière-plan, micro et son système, zones de flou (Blur) et sortie MP4. Tout reste en local, sans compte ni cloud.
+Enregistreur d'écran personnel pour Linux/X11, à la Loom : plein écran, fenêtre ou zone, bulle webcam avec flou d'arrière-plan (intensité réglable par un curseur sous « Flouter l'arrière-plan »), micro et son système, zones de flou (Blur) et sortie MP4. Tout reste en local, sans compte ni cloud.
 
 ## Prérequis
 

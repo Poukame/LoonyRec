@@ -1,9 +1,9 @@
+import { blurPx2d } from './blur-math';
 export const OUT_W = 1280;
 export const OUT_H = 720;
 /** Taille du masque de segmentation (même cadrage 16:9 que la sortie). */
 export const MASK_W = 320;
 export const MASK_H = 180;
-const BLUR_PX = 14;
 
 /** Zone source (recadrage centré « cover ») pour remplir dstW×dstH sans déformation. */
 export function coverCrop(vw: number, vh: number, dstW: number, dstH: number): { sx: number; sy: number; sw: number; sh: number } {
@@ -29,7 +29,8 @@ let personLayer: Scratch | null = null;
  * découpée par le masque de confiance MASK_W×MASK_H) par-dessus ; sans masque, toute l'image
  * reste floutée (jamais d'arrière-plan net quand le flou est demandé).
  */
-export function drawFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, mask: Float32Array | null, blurOn: boolean): void {
+export function drawFrame(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, mask: Float32Array | null, blurOn: boolean, strength: number): void {
+  const BLUR_PX = blurPx2d(strength);
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   if (!vw || !vh) return;

@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { BrowserWindow, desktopCapturer, dialog, screen, shell } from 'electron';
 import { IPC } from '../../shared/ipc';
+import { clampBlurStrength } from '../../shared/blur';
 import { SHORTCUT_TAKEN, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
@@ -25,7 +26,7 @@ export interface HomeSystem {
 
 export interface HomeDeps {
   settings: SettingsService;
-  bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'show' | 'hide'>;
+  bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'setBlurStrength' | 'show' | 'hide'>;
   overlay: Pick<OverlayWindow, 'selectRegion' | 'editBlur' | 'showFrames'>;
   store: Pick<SessionStore, 'listUnfinished' | 'remove'>;
   /** Zones Blur courantes (propriété du contrôleur, Task 12) : elles persistent d'un enregistrement à l'autre. */
@@ -95,6 +96,7 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
       if (deviceId !== null) deps.bubble.show();
     },
     setBackgroundBlur: (on: boolean): void => deps.bubble.setBackgroundBlur(on === true),
+    setBlurStrength: (strength: number): void => deps.bubble.setBlurStrength(clampBlurStrength(strength)),
 
     startRecording: (cfg: StartRequest): Promise<void> => deps.startRecording(cfg),
     finalizeSession: async (id: string): Promise<void> => deps.finalizeSession(await knownId(deps, id)),
@@ -201,6 +203,7 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeGetZones, () => h.currentZones());
   ipc.handle(IPC.homeSetCamera, (_e, id: string | null) => h.setCamera(typeof id === 'string' ? id : null));
   ipc.handle(IPC.homeSetBackgroundBlur, (_e, on: boolean) => h.setBackgroundBlur(on));
+  ipc.handle(IPC.homeSetBlurStrength, (_e, strength: number) => h.setBlurStrength(strength));
   ipc.handle(IPC.homeStartRecording, (_e, cfg: StartRequest) => h.startRecording(cfg));
   ipc.handle(IPC.homeFinalizeSession, (_e, id: string) => h.finalizeSession(id));
   ipc.handle(IPC.homeDiscardSession, (_e, id: string) => h.discardSession(id));

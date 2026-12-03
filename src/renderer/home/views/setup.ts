@@ -1,4 +1,4 @@
-import { el, nodes, toggle } from '../dom';
+import { el, nodes, slider, toggle } from '../dom';
 import {
   canStart, defaultDisplayId, OVERLAY_BUSY, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
 } from '../../../shared/home-model';
@@ -114,6 +114,12 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
 
     void ctx.api.setCamera(cameraId);
     void ctx.api.setBackgroundBlur(settings.last.backgroundBlur);
+    void ctx.api.setBlurStrength(settings.last.blurStrength);
+
+    const strength = slider('Intensité du flou', settings.last.blurStrength, ['Léger', 'Fort'],
+      (v) => { void ctx.api.setBlurStrength(v); },
+      (v) => update({ blurStrength: v }));
+    strength.setEnabled(settings.last.backgroundBlur);
 
     const sub = el('div', { class: 'sub' });
     const blurBtn = el('button', { type: 'button', class: 'secondary blur' });
@@ -220,7 +226,9 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         toggle('Flouter l\'arrière-plan', settings.last.backgroundBlur, (on) => {
           update({ backgroundBlur: on });
           void ctx.api.setBackgroundBlur(on);
-        })),
+          strength.setEnabled(on);
+        }),
+        strength.row),
       el('div', { class: 'group' },
         el('label', { class: 'field' }, el('span', {}, 'Micro'),
           select('Micro', [['', 'Aucun micro'], ...mics.map((m): [string, string] => [m.name, m.isDefault ? `${m.label} (par défaut)` : m.label])], micName ?? '',

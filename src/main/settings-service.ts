@@ -1,4 +1,5 @@
 import type { CaptureMode, Settings, Shortcuts } from '../shared/types';
+import { isBlurStrength } from '../shared/blur';
 import type { SettingsPatch } from '../shared/home-model';
 import { loadSettings, saveSettings } from './settings';
 
@@ -49,6 +50,7 @@ export function applyPatch(current: Settings, patch: unknown): PatchResult {
     }
     if (l['systemAudio'] !== undefined) { if (typeof l['systemAudio'] !== 'boolean') return bad('son de l\'ordinateur'); next.last.systemAudio = l['systemAudio']; }
     if (l['backgroundBlur'] !== undefined) { if (typeof l['backgroundBlur'] !== 'boolean') return bad('flou d\'arrière-plan'); next.last.backgroundBlur = l['backgroundBlur']; }
+    if (l['blurStrength'] !== undefined) { if (!isBlurStrength(l['blurStrength'])) return bad('intensité du flou'); next.last.blurStrength = l['blurStrength']; }
     if (l['mode'] !== undefined) { if (!MODES.includes(l['mode'] as CaptureMode)) return bad('mode'); next.last.mode = l['mode'] as CaptureMode; }
   }
   return { ok: true, settings: next };

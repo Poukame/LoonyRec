@@ -56,3 +56,10 @@ button.link.danger { color: var(--danger); }
 .center .actions { justify-content: center; }
 progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--accent); }
 .filename { font-family: ui-monospace, monospace; word-break: break-all; margin: 0; }
+
+/* Curseur d'intensité du flou (sous « Flouter l'arrière-plan »). */
+.slider { display: flex; flex-direction: column; gap: 6px; }
+.slider .label { font-size: 13px; }
+.slider-track { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.slider-track input[type=range] { flex: 1; accent-color: var(--accent); }
+.slider.disabled { opacity: 0.5; }

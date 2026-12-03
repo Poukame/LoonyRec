@@ -12,6 +12,8 @@ export interface Settings {
     cameraId: string | null; micName: string | null; systemAudio: boolean;
     mode: CaptureMode; displayId: number | null;
     bubble: { x: number; y: number; size: number }; backgroundBlur: boolean;
+    /** Intensité du flou d'arrière-plan, 0–100. */
+    blurStrength: number;
   };
 }
 export interface DisplayInfo { id: number; bounds: Rect; internal: boolean; label: string }

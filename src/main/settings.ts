@@ -1,6 +1,7 @@
 import { readFile, writeFile, rename, stat, access, constants } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Settings } from '../shared/types';
+import { BLUR_STRENGTH_DEFAULT, isBlurStrength } from '../shared/blur';
 
 export function defaultSettings(desktopDir: string): Settings {
   return {
@@ -11,6 +12,7 @@ export function defaultSettings(desktopDir: string): Settings {
       cameraId: null, micName: null, systemAudio: false,
       mode: 'fullscreen', displayId: null,
       bubble: { x: 40, y: 40, size: 220 }, backgroundBlur: true,
+      blurStrength: BLUR_STRENGTH_DEFAULT,
     },
   };
 }
@@ -43,6 +45,7 @@ export async function loadSettings(file: string, desktopDir: string): Promise<Se
     const s = deepMerge(defaults, JSON.parse(await readFile(file, 'utf8')));
     if (!MODES.includes(s.last.mode)) s.last.mode = defaults.last.mode;
     if (!BARS.includes(s.singleScreenBar)) s.singleScreenBar = defaults.singleScreenBar;
+    if (!isBlurStrength(s.last.blurStrength)) s.last.blurStrength = defaults.last.blurStrength;
     return s;
   } catch {
     return defaults;

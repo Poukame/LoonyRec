@@ -1,4 +1,4 @@
-import { BG_RADIUS, BG_SIGMA, gaussianHalfKernel } from './blur-math';
+import { BG_RADIUS, bgSigma, gaussianHalfKernel } from './blur-math';
 import { MASK_H, MASK_W, OUT_H, OUT_W, coverCrop } from './compositor';
 
 /**
@@ -12,7 +12,8 @@ import { MASK_H, MASK_W, OUT_H, OUT_W, coverCrop } from './compositor';
  * Sans masque (segmentation pas encore prête), toute l'image est floutée.
  */
 export interface GlCompositor {
-  draw(video: HTMLVideoElement, mask: Float32Array | null, blurOn: boolean): void;
+  /** `strength` : intensité du flou du fond, 0–100. */
+  draw(video: HTMLVideoElement, mask: Float32Array | null, blurOn: boolean, strength: number): void;
   clear(): void;
 }
 
@@ -135,7 +136,7 @@ export function createGlCompositor(canvas: HTMLCanvasElement): GlCompositor | nu
     console.info(`[bubble] contexte WebGL restauré${impl ? '' : ' mais reconstruction impossible'}`);
   });
   return {
-    draw: (video, mask, blurOn) => impl?.draw(video, mask, blurOn),
+    draw: (video, mask, blurOn, strength) => impl?.draw(video, mask, blurOn, strength),
     clear: () => impl?.clear(),
   };
 }
@@ -207,7 +208,8 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
   const refined = target(REFINE_W, REFINE_H, false);
   const bgA = target(BG_W, BG_H, true);
   const bgB = target(BG_W, BG_H, true);
-  const weights = gaussianHalfKernel(BG_RADIUS, BG_SIGMA);
+  let weights = gaussianHalfKernel(BG_RADIUS, bgSigma(50));
+  let weightsFor = 50;
   const maskBytes = new Uint8Array(MASK_W * MASK_H);
   let cur = 0;
   let hasHistory = false;
@@ -226,7 +228,11 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
   const run = (): void => gl.drawArrays(gl.TRIANGLES, 0, 3);
 
   return {
-    draw(video, mask, blurOn) {
+    draw(video, mask, blurOn, strength) {
+      if (strength !== weightsFor) {
+        weights = gaussianHalfKernel(BG_RADIUS, bgSigma(strength));
+        weightsFor = strength;
+      }
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh || gl.isContextLost()) return;

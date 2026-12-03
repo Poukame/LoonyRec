@@ -20,8 +20,8 @@ const ctx = glc ? null : canvas.getContext('2d', { alpha: false });
 if (!glc && !ctx) throw new Error('aucun contexte de rendu disponible');
 console.info(`[bubble] composition ${glc ? 'WebGL2' : '2D (repli)'}`);
 const render = (mask: Float32Array | null): void => {
-  if (glc) glc.draw(video, mask, blurOn);
-  else drawFrame(ctx!, video, mask, blurOn);
+  if (glc) glc.draw(video, mask, blurOn, blurStrength);
+  else drawFrame(ctx!, video, mask, blurOn, blurStrength);
 };
 const blank = (): void => {
   if (glc) { glc.clear(); return; }
@@ -31,6 +31,7 @@ const blank = (): void => {
 
 // --- Caméra -------------------------------------------------------------
 let blurOn = false;
+let blurStrength = 50;
 
 // Caméra perdue : libérée (boucle arrêtée, image effacée) et signalée au main, qui masque la bulle ;
 // un nouveau choix de la même caméra la rouvre. La bulle n'est réaffichée qu'une fois la caméra prête.
@@ -120,6 +121,9 @@ const loop = createFrameLoop(video, renderFrame, (e) => {
 });
 
 api.onSetCamera((id) => camera.set(id));
+api.onSetBlurStrength((s) => {
+  if (typeof s === 'number' && Number.isFinite(s)) blurStrength = Math.min(100, Math.max(0, s));
+});
 api.onSetBlur((on) => {
   blurOn = on;
   if (on) ensureSegmenter();

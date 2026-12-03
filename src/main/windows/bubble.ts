@@ -4,6 +4,7 @@ import { BrowserWindow, screen } from 'electron';
 import type { ControllerDeps } from '../recording/controller';
 import { constrainBubble, dragBubble, resizeBubble, type BubbleGeometry } from '../../shared/geometry';
 import { IPC } from '../../shared/ipc';
+import { BLUR_STRENGTH_DEFAULT, clampBlurStrength } from '../../shared/blur';
 import type { Rect } from '../../shared/types';
 import { keepOpenUntilQuit, lockNavigation } from './guards';
 import { requestRenderer } from './request';
@@ -12,6 +13,7 @@ export interface BubbleWindow {
   show(): void; hide(): void;
   setCamera(deviceId: string | null): void;       // null → bulle masquée, caméra libérée
   setBackgroundBlur(on: boolean): void;
+  setBlurStrength(strength: number): void;        // 0–100
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
   getGeometry(): { x: number; y: number; size: number };
   webcam: ControllerDeps['webcam'];                // startSegment/stopSegment via IPC
@@ -145,6 +147,7 @@ export function createBubbleWindow(
   let constraint: Rect | null = null;
   let deviceId: string | null = null;
   let blur = false;
+  let blurStrength = BLUR_STRENGTH_DEFAULT;
   const lostListeners: (() => void)[] = [];
 
   const displayOf = (g: BubbleGeometry): Rect => fromRect(screen.getDisplayMatching(toRect(g)).bounds);
@@ -198,6 +201,7 @@ export function createBubbleWindow(
     if (win.isDestroyed()) return;
     win.webContents.send(IPC.bubbleSetCamera, deviceId);
     win.webContents.send(IPC.bubbleSetBlur, blur);
+    win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
   };
   win.webContents.on('did-finish-load', sendState);
 
@@ -273,6 +277,10 @@ export function createBubbleWindow(
     setBackgroundBlur(on) {
       blur = on;
       sendState();
+    },
+    setBlurStrength(strength) {
+      blurStrength = clampBlurStrength(strength);
+      if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
     },
     setConstraint(rect) {
       constraint = rect;

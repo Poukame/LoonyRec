@@ -27,6 +27,9 @@ const bubble = {
   onSetBlur: (cb: (on: boolean) => void): void => {
     ipcRenderer.on(IPC.bubbleSetBlur, (_e, on: boolean) => cb(on));
   },
+  onSetBlurStrength: (cb: (strength: number) => void): void => {
+    ipcRenderer.on(IPC.bubbleSetBlurStrength, (_e, strength: number) => cb(strength));
+  },
   /** `handler` renvoie l'heure epoch (ms) du début réel de l'enregistrement. */
   onStartSegment: (handler: (index: number) => Promise<number>): void =>
     handleRequest<{ index: number }, number>(IPC.webcamStartSegment, (p) => handler(p.index)),
@@ -71,6 +74,7 @@ const home = {
   getZones: (): Promise<Rect[]> => invoke(IPC.homeGetZones),
   setCamera: (deviceId: string | null): Promise<void> => invoke(IPC.homeSetCamera, deviceId),
   setBackgroundBlur: (on: boolean): Promise<void> => invoke(IPC.homeSetBackgroundBlur, on),
+  setBlurStrength: (strength: number): Promise<void> => invoke(IPC.homeSetBlurStrength, strength),
   startRecording: (cfg: StartRequest): Promise<void> => invoke(IPC.homeStartRecording, cfg),
   finalizeSession: (id: string): Promise<void> => invoke(IPC.homeFinalizeSession, id),
   discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),

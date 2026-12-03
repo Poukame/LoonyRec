@@ -27,5 +27,22 @@ export function toggle(label: string, value: boolean, onChange: (on: boolean) =>
   return row;
 }
 
+/** Curseur 0–100 : `onInput` pendant le glissé (aperçu), `onChange` au relâchement (enregistrement). */
+export function slider(
+  label: string, value: number, labels: [string, string],
+  onInput: (v: number) => void, onChange: (v: number) => void
+): { row: HTMLElement; setEnabled(on: boolean): void } {
+  const input = el('input', { type: 'range', min: '0', max: '100', step: '5', value: String(value), 'aria-label': label }) as HTMLInputElement;
+  input.addEventListener('input', () => onInput(Number(input.value)));
+  input.addEventListener('change', () => onChange(Number(input.value)));
+  const row = el('div', { class: 'slider' },
+    el('span', { class: 'label' }, label),
+    el('div', { class: 'slider-track' }, el('span', { class: 'muted' }, labels[0]), input, el('span', { class: 'muted' }, labels[1])));
+  return {
+    row,
+    setEnabled(on) { input.disabled = !on; row.classList.toggle('disabled', !on); },
+  };
+}
+
 /** Écarte les valeurs vides avant `append`/`replaceChildren` (qui écriraient « null »). */
 export const nodes = (...c: Child[]): Array<Node | string> => c.filter((x): x is Node | string => !!x);
