@@ -12,9 +12,10 @@ let recState: RecState = 'idle';
 let progress: ProgressHandle | null = null;
 let notify: ((message: string) => void) | null = null;
 let stateListener: ((s: RecState) => void) | null = null;
+let triggerStart: (() => void) | null = null;
 
 function clear(): void {
-  progress = null; notify = null; stateListener = null;
+  progress = null; notify = null; stateListener = null; triggerStart = null;
   root.replaceChildren();
 }
 
@@ -23,6 +24,7 @@ function showSetup(): void {
   const view = mountSetup(root, { api, recState: () => recState, openSettings: showSettings });
   notify = view.showError;
   stateListener = view.onState;
+  triggerStart = view.triggerStart;
 }
 
 function showSettings(): void {
@@ -52,5 +54,8 @@ api.onError((message) => {
   if (progress) showSetup();
   if (notify) notify(message); else root.prepend(el('p', { class: 'banner error', role: 'alert' }, message));
 });
+
+// Raccourci « démarrer » : même effet que le bouton Démarrer de l'accueil (ignoré hors de cette vue).
+api.onStartShortcut(() => triggerStart?.());
 
 showSetup();

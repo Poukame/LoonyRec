@@ -2,6 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
 import type { SaveResult, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
+import type { BarButton, BarView } from '../shared/recording-ui';
 import type { DisplayInfo, RecState, Rect, Settings } from '../shared/types';
 
 /** Répond aux requêtes main → renderer (voir requestRenderer côté main). */
@@ -77,9 +78,15 @@ const home = {
   onProgress: (cb: (ratio: number) => void): void => subscribe(IPC.homeProgress, cb),
   onDone: (cb: (r: DoneInfo) => void): void => subscribe(IPC.homeDone, cb),
   onError: (cb: (message: string) => void): void => subscribe(IPC.homeError, cb),
+  onStartShortcut: (cb: () => void): void => subscribe(IPC.homeStartShortcut, cb),
 };
 
-const api = { bubble, overlay, home };
+const controlbar = {
+  onView: (cb: (view: BarView) => void): void => subscribe(IPC.controlbarView, cb),
+  action: (button: BarButton): void => ipcRenderer.send(IPC.controlbarAction, button),
+};
+
+const api = { bubble, overlay, home, controlbar };
 export type MyLoomApi = typeof api;
 
 declare global {

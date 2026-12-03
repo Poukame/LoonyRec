@@ -7,7 +7,7 @@ import { recoveryBanner } from './recovery';
 
 type HomeApi = Window['myloom']['home'];
 export interface SetupCtx { api: HomeApi; recState(): RecState; openSettings(): void }
-export interface SetupView { showError(message: string): void; onState(s: RecState): void }
+export interface SetupView { showError(message: string): void; onState(s: RecState): void; triggerStart(): void }
 
 const MODES: Array<[CaptureMode, string]> = [
   ['fullscreen', 'Plein écran'], ['window', 'Fenêtre'], ['webcam', 'Webcam seule'], ['zone', 'Zone'],
@@ -53,6 +53,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     errorBox.textContent = message;
   };
   let refreshStart: () => void = () => undefined;
+  let triggerStart: () => void = () => undefined;
 
   const refreshRecovery = (): void => {
     ctx.api.listUnfinished().then((list) => {
@@ -177,6 +178,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         || !canStart(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId });
     };
     refreshStart();
+    triggerStart = (): void => { if (!start.disabled) start.click(); };
     start.addEventListener('click', () => {
       const l = settings.last;
       const req: StartRequest = {
@@ -212,5 +214,5 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     if (settings.last.mode === 'window') void loadWindows();
   }
 
-  return { showError, onState: () => refreshStart() };
+  return { showError, onState: () => refreshStart(), triggerStart: () => triggerStart() };
 }

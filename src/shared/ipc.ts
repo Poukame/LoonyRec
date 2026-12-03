@@ -43,6 +43,13 @@ export const IPC = {
   homeProgress: 'home:progress',
   homeDone: 'home:done',
   homeError: 'home:error',
+  /** main → accueil : raccourci « démarrer » pressé (l'accueil démarre avec ses choix courants). */
+  homeStartShortcut: 'home:start-shortcut',
+
+  /** main → barre : BarView. */
+  controlbarView: 'controlbar:view',
+  /** barre → main : BarButton cliqué. */
+  controlbarAction: 'controlbar:action',
 } as const;
 
 /** Requête main → renderer. */
