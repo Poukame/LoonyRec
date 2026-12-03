@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { bubbleConstraintFor, captureRectFor, parseStartRequest } from '../../src/main/recording/start-request';
+import { bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from '../../src/main/recording/start-request';
+import { OVERLAY_BUSY } from '../../src/shared/home-model';
 import type { DisplayInfo } from '../../src/shared/types';
 
 const HDMI: DisplayInfo = { id: 1, bounds: { x: 0, y: 0, w: 1920, h: 1080 }, internal: false, label: 'HDMI' };
@@ -107,5 +108,22 @@ describe('bubbleConstraintFor', () => {
     expect(bubbleConstraintFor('window', rect)).toEqual(rect);
     expect(bubbleConstraintFor('fullscreen', HDMI.bounds)).toEqual(HDMI.bounds);
     expect(bubbleConstraintFor('webcam', null)).toBeNull();
+  });
+});
+
+describe('startRefusal', () => {
+  const idle = { starting: false, finalizing: false, state: 'idle' as const, overlayInteractive: false };
+  test('nothing in the way: start allowed', () => {
+    expect(startRefusal(idle)).toBeNull();
+  });
+  test('a zone selection or Blur edit is open: refused (its zones would be lost)', () => {
+    expect(startRefusal({ ...idle, overlayInteractive: true })).toBe(OVERLAY_BUSY);
+    expect(OVERLAY_BUSY).toBe('Terminez d\'abord la sélection en cours.');
+  });
+  test('a recording, a start or a finalization in progress: refused', () => {
+    const busy = 'Un enregistrement ou une finalisation est déjà en cours.';
+    expect(startRefusal({ ...idle, starting: true })).toBe(busy);
+    expect(startRefusal({ ...idle, finalizing: true })).toBe(busy);
+    expect(startRefusal({ ...idle, state: 'recording' })).toBe(busy);
   });
 });

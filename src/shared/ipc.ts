@@ -14,6 +14,8 @@ export const IPC = {
   webcamChunk: 'webcam:chunk',
   webcamStopSegment: 'webcam:stop-segment',
   webcamLost: 'webcam:lost',
+  /** bulle → main : la caméra (deviceId) filme. */
+  bubbleCameraReady: 'bubble:camera-ready',
   /** main → overlay : vue à afficher (OverlayView). */
   overlayView: 'overlay:view',
   /** overlay → main : `{ seq, rect }` (rect en coordonnées page, null = Échap). */

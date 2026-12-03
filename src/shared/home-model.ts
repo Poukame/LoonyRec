@@ -30,6 +30,9 @@ export type SaveResult =
 
 export const SHORTCUT_TAKEN = 'Ce raccourci est déjà utilisé par une autre application';
 
+/** Démarrage refusé : une sélection de zone ou une édition Blur est ouverte. */
+export const OVERLAY_BUSY = 'Terminez d\'abord la sélection en cours.';
+
 /** Écran par défaut : le dernier choisi (s'il existe encore), sinon le premier non interne, sinon le principal (le premier). */
 export function defaultDisplayId(displays: DisplayInfo[], lastId: number | null): number | null {
   if (displays.length === 0) return null;

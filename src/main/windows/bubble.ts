@@ -5,6 +5,7 @@ import type { ControllerDeps } from '../recording/controller';
 import { constrainBubble, dragBubble, resizeBubble, type BubbleGeometry } from '../../shared/geometry';
 import { IPC } from '../../shared/ipc';
 import type { Rect } from '../../shared/types';
+import { keepOpenUntilQuit, lockNavigation } from './guards';
 import { requestRenderer } from './request';
 
 export interface BubbleWindow {
@@ -76,12 +77,70 @@ export function createWebcamSegments(deps: WebcamSegmentsDeps): { webcam: Contro
   };
 }
 
+export interface BubblePresence {
+  setCamera(deviceId: string | null): void;
+  /** Le renderer filme avec `deviceId`. */
+  ready(deviceId: string): void;
+  /** Caméra perdue (piste terminée, ouverture refusée, renderer perdu). */
+  lost(): void;
+  show(): void;
+  hide(): void;
+}
+
+/**
+ * Visibilité de la bulle : affichée seulement si elle est demandée ET que la caméra choisie filme,
+ * jamais avec une caméra perdue (image figée à l'écran et dans la vidéo).
+ */
+export function createBubblePresence(view: { show(): void; hide(): void }): BubblePresence {
+  let deviceId: string | null = null;
+  let live = false;
+  let wanted = false;
+  let visible = false;
+  const sync = (force = false): void => {
+    const target = wanted && live && deviceId !== null;
+    if (target && (force || !visible)) {
+      visible = true;
+      view.show();
+    } else if (!target && visible) {
+      visible = false;
+      view.hide();
+    }
+  };
+  return {
+    setCamera(id) {
+      if (id !== deviceId) live = false; // le renderer (ré)ouvre la caméra puis signale ready
+      deviceId = id;
+      if (id === null) wanted = false;
+      sync();
+    },
+    ready(id) {
+      if (id !== deviceId) return;
+      live = true;
+      sync();
+    },
+    lost() {
+      live = false;
+      sync();
+    },
+    show() {
+      wanted = true;
+      sync(true);
+    },
+    hide() {
+      wanted = false;
+      visible = false;
+      view.hide();
+    },
+  };
+}
+
 const toRect = (g: BubbleGeometry): Electron.Rectangle => ({ x: g.x, y: g.y, width: g.size, height: g.size });
 const fromRect = (r: Electron.Rectangle): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.height });
 
 export function createBubbleWindow(
   initial: { x: number; y: number; size: number },
-  onGeometry: (g: { x: number; y: number; size: number }) => void
+  onGeometry: (g: { x: number; y: number; size: number }) => void,
+  isQuitting: () => boolean,
 ): BubbleWindow {
   let constraint: Rect | null = null;
   let deviceId: string | null = null;
@@ -107,11 +166,26 @@ export function createBubbleWindow(
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
+  // Alt+F4 : refusé (la bulle suit le choix de caméra de l'accueil, elle reste telle quelle).
+  keepOpenUntilQuit(win, isQuitting);
+  lockNavigation(win.webContents);
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/bubble/index.html`);
   } else {
     void win.loadFile(join(__dirname, '../renderer/bubble/index.html'));
   }
+
+  const presence = createBubblePresence({
+    show() {
+      if (win.isDestroyed()) return;
+      win.showInactive();
+      win.setAlwaysOnTop(true, 'screen-saver');
+    },
+    hide() {
+      endDrag();
+      if (!win.isDestroyed()) win.hide();
+    },
+  });
 
   const apply = (g: BubbleGeometry): void => {
     if (g.x === geom.x && g.y === geom.y && g.size === geom.size) return;
@@ -125,7 +199,10 @@ export function createBubbleWindow(
   };
   win.webContents.on('did-finish-load', sendState);
 
-  const notifyLost = (): void => { for (const cb of lostListeners) cb(); };
+  const notifyLost = (): void => {
+    presence.lost();
+    for (const cb of lostListeners) cb();
+  };
   win.webContents.on('render-process-gone', notifyLost);
 
   // Déplacement : le main suit le curseur tant que le bouton est enfoncé.
@@ -174,27 +251,21 @@ export function createBubbleWindow(
     if (d instanceof ArrayBuffer || ArrayBuffer.isView(d)) segments.onChunk(msg.index, d);
   });
   win.webContents.ipc.on(IPC.webcamLost, notifyLost);
+  win.webContents.ipc.on(IPC.bubbleCameraReady, (_e, id: unknown) => {
+    if (typeof id === 'string') presence.ready(id);
+  });
 
   win.on('closed', () => {
     if (drag) clearInterval(drag.timer);
     if (settle) clearTimeout(settle);
   });
 
-  const hide = (): void => {
-    endDrag();
-    if (!win.isDestroyed()) win.hide();
-  };
-
   return {
-    show() {
-      if (win.isDestroyed() || deviceId === null) return;
-      win.showInactive();
-      win.setAlwaysOnTop(true, 'screen-saver');
-    },
-    hide,
+    show: () => presence.show(),
+    hide: () => presence.hide(),
     setCamera(id) {
       deviceId = id;
-      if (id === null) hide();
+      presence.setCamera(id);
       sendState();
     },
     setBackgroundBlur(on) {

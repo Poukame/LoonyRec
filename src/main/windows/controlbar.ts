@@ -3,6 +3,7 @@ import { BrowserWindow } from 'electron';
 import { IPC } from '../../shared/ipc';
 import { BAR_SIZE, discreetBarPosition, DISCREET_BAR_SIZE, type BarButton, type BarView } from '../../shared/recording-ui';
 import type { Rect, RecState } from '../../shared/types';
+import { keepOpenUntilQuit, lockNavigation } from './guards';
 
 export interface ControlBar {
   showAt(p: { x: number; y: number } | 'discreet', capture: Rect | null): void;
@@ -14,7 +15,7 @@ export interface ControlBar {
 const BUTTONS: BarButton[] = ['pauseResume', 'blur', 'stop'];
 
 /** Barre de commandes flottante (300×48, ou 132×32 en variante discrète), sans bordure, toujours au premier plan. */
-export function createControlBar(): ControlBar {
+export function createControlBar(isQuitting: () => boolean): ControlBar {
   const win = new BrowserWindow({
     width: BAR_SIZE.w, height: BAR_SIZE.h,
     transparent: true, frame: false, resizable: false, movable: false, minimizable: false,
@@ -32,6 +33,9 @@ export function createControlBar(): ControlBar {
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true);
+  // Fermée par le gestionnaire de fenêtres : refusé (elle n'est affichée que pendant un enregistrement).
+  keepOpenUntilQuit(win, isQuitting);
+  lockNavigation(win.webContents);
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/controlbar/index.html`);
   } else {

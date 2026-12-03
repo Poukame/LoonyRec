@@ -10,6 +10,7 @@ import { applyPatch, type SettingsService } from '../settings-service';
 import { defaultMicName, listMics, type AudioSource } from '../system/pactl';
 import { parseWindowSourceId } from '../system/x11';
 import type { BubbleWindow } from './bubble';
+import { lockNavigation } from './guards';
 import type { OverlayWindow } from './overlay';
 
 export interface MicInfo extends AudioSource { isDefault: boolean }
@@ -183,6 +184,7 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
       sandbox: true,
     },
   });
+  lockNavigation(win.webContents); // un fichier déposé ne doit pas remplacer l'accueil (preload compris)
   const h = createHomeHandlers(deps, deps.system ?? electronSystem());
   const ipc = win.webContents.ipc;
   ipc.handle(IPC.homeGetSettings, () => h.getSettings());

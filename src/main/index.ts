@@ -10,7 +10,7 @@ import { assembleJournal, outputPaths } from './assembly/session';
 import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
 import { RecordingController, type RecordingConfig } from './recording/controller';
-import { bubbleConstraintFor, captureRectFor, parseStartRequest } from './recording/start-request';
+import { bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from './recording/start-request';
 import { SessionStore } from './session/store';
 import { nextOutputBase, validateOutputDir } from './settings';
 import { createSettingsService, type SettingsService } from './settings-service';
@@ -95,13 +95,15 @@ app.whenReady().then(async () => {
   console.info(`[démarrage] encodeur de capture : ${encoder}`);
   const store = new SessionStore(join(app.getPath('userData'), 'sessions'));
 
+  // Bulle, overlay et barre ne se ferment qu'avec l'appli (Alt+F4 la rendrait inutilisable jusqu'au redémarrage).
+  const isQuitting = (): boolean => quitting;
   const bubble = createBubbleWindow(settings.last.bubble, (g) => {
     // Seul écrivain de last.bubble, sur la même file que les enregistrements de l'accueil.
     settingsService.update((cur) => ({ ...cur, last: { ...cur.last, bubble: g } }))
       .catch((e: unknown) => console.error('[bulle] enregistrement de la position :', e));
-  });
-  const overlay = createOverlayWindow(liveDisplays());
-  const bar = createControlBar();
+  }, isQuitting);
+  const overlay = createOverlayWindow(liveDisplays(), isQuitting);
+  const bar = createControlBar(isQuitting);
 
   // --- État de l'enregistrement en cours -----------------------------------
   let activeSessionId: string | null = null;      // session écrite par le contrôleur, jusqu'au retour à idle
@@ -111,16 +113,21 @@ app.whenReady().then(async () => {
   let capture: { rect: Rect | null; bar: { x: number; y: number } | 'discreet' | null } = { rect: null, bar: null };
   let barShown = false;
   let elapsedMs = 0;
+  let lastState: RecState = 'idle';
 
   const showHome = (): void => {
     if (!home.window.isDestroyed() && !home.window.isVisible()) home.window.show();
   };
 
   const onState = (s: RecState): void => {
+    const prev = lastState;
+    lastState = s;
     home.events.state(s);
     const ui = uiForState(s);
     // Arrêt pendant l'édition Blur : l'overlay rend la main (editBlur se résout).
     if (s === 'assembling' && blurEditing) overlay.hide();
+    // Arrêt pendant le compte à rebours : le 3-2-1 s'arrête et Échap est rendu (les cadres restent).
+    if (prev === 'countdown' && s === 'idle') overlay.cancelActive();
     if (ui.controls && !barShown && capture.bar) {
       bar.showAt(capture.bar, capture.rect);
       barShown = true;
@@ -217,13 +224,18 @@ app.whenReady().then(async () => {
   function control(input: ControlInput): void {
     if (finalizing) return;
     switch (actionFor(input, controller.state)) {
-      case 'start':
+      case 'start': {
         // Même effet que le bouton Démarrer (l'accueil connaît la fenêtre ou la zone choisie).
-        if (!starting && !home.window.isDestroyed()) {
-          showHome();
-          home.window.webContents.send(IPC.homeStartShortcut);
+        if (starting || home.window.isDestroyed()) break;
+        const refusal = startRefusal({ starting, finalizing: false, state: controller.state, overlayInteractive: overlay.isInteractive() });
+        if (refusal) {
+          home.events.error(refusal);
+          break;
         }
+        showHome();
+        home.window.webContents.send(IPC.homeStartShortcut);
         break;
+      }
       case 'stop': void controller.stop(); break;
       case 'pause': void controller.pause(); break;
       case 'resume': void controller.resume(); break;
@@ -269,8 +281,9 @@ app.whenReady().then(async () => {
   }
 
   async function startRecording(raw: unknown): Promise<void> {
-    if (starting || finalizing || controller.state !== 'idle') {
-      home.events.error('Un enregistrement ou une finalisation est déjà en cours.');
+    const refusal = startRefusal({ starting, finalizing: finalizing !== null, state: controller.state, overlayInteractive: overlay.isInteractive() });
+    if (refusal) {
+      home.events.error(refusal);
       return;
     }
     starting = true;

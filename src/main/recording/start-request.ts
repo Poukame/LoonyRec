@@ -1,6 +1,6 @@
-import { defaultDisplayId, type StartRequest } from '../../shared/home-model';
+import { defaultDisplayId, OVERLAY_BUSY, type StartRequest } from '../../shared/home-model';
 import { evenRect, intersect, isDrawableZone, unionRect } from '../../shared/geometry';
-import type { CaptureMode, DisplayInfo, Rect } from '../../shared/types';
+import type { CaptureMode, DisplayInfo, Rect, RecState } from '../../shared/types';
 
 const MODES: CaptureMode[] = ['fullscreen', 'window', 'zone', 'webcam'];
 const MAX_ID_LENGTH = 1024;
@@ -91,4 +91,16 @@ export function captureRectFor(req: StartRequest, displays: DisplayInfo[], windo
 /** Contrainte de la bulle pendant l'enregistrement : le rectangle capturé (écran entier en plein écran). */
 export function bubbleConstraintFor(mode: CaptureMode, captureRect: Rect | null): Rect | null {
   return mode === 'webcam' ? null : captureRect;
+}
+
+export const ALREADY_BUSY = 'Un enregistrement ou une finalisation est déjà en cours.';
+
+/**
+ * Raison de refuser un démarrage (bouton ou raccourci), ou null. Une sélection de zone ou une édition Blur
+ * ouverte ne doit pas être préemptée : ses zones seraient perdues et l'enregistrement partirait sans elles.
+ */
+export function startRefusal(s: { starting: boolean; finalizing: boolean; state: RecState; overlayInteractive: boolean }): string | null {
+  if (s.starting || s.finalizing || s.state !== 'idle') return ALREADY_BUSY;
+  if (s.overlayInteractive) return OVERLAY_BUSY;
+  return null;
 }

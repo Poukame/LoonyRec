@@ -35,6 +35,8 @@ const bubble = {
     handleRequest<{ index: number }, void>(IPC.webcamStopSegment, (p) => handler(p.index)),
   sendChunk: (index: number, data: ArrayBuffer): void => ipcRenderer.send(IPC.webcamChunk, { index, data }),
   cameraLost: (): void => ipcRenderer.send(IPC.webcamLost),
+  /** La caméra `deviceId` filme : la bulle peut être affichée. */
+  cameraReady: (deviceId: string): void => ipcRenderer.send(IPC.bubbleCameraReady, deviceId),
 };
 
 const overlay = {

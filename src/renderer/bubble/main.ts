@@ -1,3 +1,4 @@
+import { createCamera } from './camera';
 import { drawFrame } from './compositor';
 import { createFrameLoop } from './frame-loop';
 import { loadWithRetry } from './load-retry';
@@ -16,45 +17,31 @@ const ctx = canvas.getContext('2d', { alpha: false });
 if (!ctx) throw new Error('contexte 2D indisponible');
 
 // --- Caméra -------------------------------------------------------------
-let stream: MediaStream | null = null;
-let generation = 0; // invalide les ouvertures de caméra devenues obsolètes
 let blurOn = false;
 
-function stopCamera(): void {
-  generation++;
-  loop.stop();
-  stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
-  stream = null;
-  video.srcObject = null;
-}
-
-async function startCamera(deviceId: string): Promise<void> {
-  stopCamera();
-  const gen = generation;
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-    });
-    if (gen !== generation) { s.getTracks().forEach((t) => t.stop()); return; }
-    stream = s;
-    const track = s.getVideoTracks()[0];
-    track.onended = () => {
-      if (gen !== generation) return;
-      console.warn('[bubble] piste caméra terminée');
-      api.cameraLost();
-    };
-    video.srcObject = s;
+// Caméra perdue : libérée (boucle arrêtée, image effacée) et signalée au main, qui masque la bulle ;
+// un nouveau choix de la même caméra la rouvre. La bulle n'est réaffichée qu'une fois la caméra prête.
+const camera = createCamera({
+  open: (deviceId) => navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+  }),
+  async attach(s) {
+    video.srcObject = s as MediaStream;
     await video.play();
-    if (gen !== generation) return;
-    console.info('[bubble] caméra ouverte :', track.getSettings().width, '×', track.getSettings().height);
+    const st = s.getVideoTracks()[0]?.getSettings() as MediaTrackSettings | undefined;
+    console.info('[bubble] caméra ouverte :', st?.width, '×', st?.height);
     loop.start();
-  } catch (e) {
-    if (gen !== generation) return;
-    console.error('[bubble] getUserMedia :', e);
-    api.cameraLost();
-  }
-}
+  },
+  detach() {
+    loop.stop();
+    video.srcObject = null;
+    ctx!.fillStyle = '#000';
+    ctx!.fillRect(0, 0, canvas.width, canvas.height);
+  },
+  ready: (deviceId) => api.cameraReady(deviceId),
+  lost: () => api.cameraLost(),
+});
 
 // --- Segmentation + rendu -----------------------------------------------
 const SEGMENTER_ATTEMPTS = 3;
@@ -120,10 +107,7 @@ const loop = createFrameLoop(video, renderFrame, (e) => {
   if (frameErrors++ % ERROR_LOG_EVERY === 0) console.error(`[bubble] erreur de rendu (${frameErrors}×) :`, e);
 });
 
-api.onSetCamera((id) => {
-  if (id === null) stopCamera();
-  else if (!stream || stream.getVideoTracks()[0]?.getSettings().deviceId !== id) void startCamera(id);
-});
+api.onSetCamera((id) => camera.set(id));
 api.onSetBlur((on) => {
   blurOn = on;
   if (on) ensureSegmenter();
@@ -132,7 +116,7 @@ api.onSetBlur((on) => {
 // --- Enregistrement webcam ----------------------------------------------
 const recorder = createWebcamRecorder(canvas, (index, data) => api.sendChunk(index, data));
 api.onStartSegment(async (index) => {
-  if (!stream) throw new Error('caméra inactive');
+  if (!camera.isLive()) throw new Error('caméra inactive');
   return recorder.start(index);
 });
 api.onStopSegment(() => recorder.stop());

@@ -3,6 +3,7 @@ import { BrowserWindow, globalShortcut, screen } from 'electron';
 import { intersect, isDrawableZone, pageToScreen, screenToPage, unionRect } from '../../shared/geometry';
 import { IPC, type OverlayView } from '../../shared/ipc';
 import type { DisplayInfo, Rect } from '../../shared/types';
+import { keepOpenUntilQuit, lockNavigation } from './guards';
 
 export interface OverlayWindow {
   selectRegion(): Promise<Rect | null>;               // null = Échap
@@ -10,6 +11,10 @@ export interface OverlayWindow {
   showFrames(zones: Rect[]): void;                    // cadres pointillés, clics traversants
   countdown(target: Rect | null): Promise<boolean>;   // 3-2-1 centré sur target (ou écran principal) ; false si Échap
   hide(): void;
+  /** Sélection de zone ou édition Blur ouverte (l'overlay capture souris et clavier). */
+  isInteractive(): boolean;
+  /** Termine le mode en cours avec sa valeur neutre (comme Échap) ; les cadres restent affichés. */
+  cancelActive(): void;
 }
 
 export const COUNTDOWN_FROM = 3;
@@ -258,6 +263,14 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
 
     hide,
 
+    isInteractive: () => active !== null && active.kind !== 'countdown',
+
+    cancelActive() {
+      if (!active) return;
+      endActive();
+      showPassive();
+    },
+
     onSelected(msg) {
       const a = active;
       if (!a || a.kind !== 'select' || typeof msg !== 'object' || msg === null) return;
@@ -300,7 +313,7 @@ export function createOverlayCore(deps: OverlayCoreDeps): OverlayCore {
 const ESCAPE = 'Escape';
 const RELOAD_TIMEOUT_MS = 10_000;
 
-export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
+export function createOverlayWindow(displays: DisplayInfo[], isQuitting: () => boolean): OverlayWindow {
   const bounds = unionRect(displays.map((d) => d.bounds));
   const winBounds = { x: bounds.x, y: bounds.y, width: bounds.w, height: bounds.h };
 
@@ -408,6 +421,9 @@ export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
     console.error('[overlay] processus de rendu perdu');
     core.rendererGone();
   });
+  // Alt+F4 pendant une sélection ou une édition Blur : même effet qu'Échap ; la fenêtre reste.
+  keepOpenUntilQuit(win, isQuitting, () => core.cancelActive());
+  lockNavigation(win.webContents);
   win.on('closed', () => core.dispose());
 
   return {
@@ -416,5 +432,7 @@ export function createOverlayWindow(displays: DisplayInfo[]): OverlayWindow {
     showFrames: (zones) => core.showFrames(zones),
     countdown: (target) => core.countdown(target),
     hide: () => core.hide(),
+    isInteractive: () => core.isInteractive(),
+    cancelActive: () => core.cancelActive(),
   };
 }

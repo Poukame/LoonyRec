@@ -1,6 +1,6 @@
 import { el, nodes, toggle } from '../dom';
 import {
-  canStart, defaultDisplayId, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
+  canStart, defaultDisplayId, OVERLAY_BUSY, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
 } from '../../../shared/home-model';
 import type { CaptureMode, DisplayInfo, RecState, Rect, Settings } from '../../../shared/types';
 import { recoveryBanner } from './recovery';
@@ -92,6 +92,13 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     let zone: Rect | null = ctx.pick.zone;
     let windowGone = false;
     let windowsError = '';
+    // Sélection de zone / édition Blur ouvertes : Démarrer est désactivé (leurs zones seraient perdues).
+    let overlayOpen = 0;
+    const overlayTask = <T>(p: Promise<T>): Promise<T> => {
+      overlayOpen++;
+      refreshStart();
+      return p.finally(() => { overlayOpen--; refreshStart(); });
+    };
 
     // Les choix ne désignant plus rien (caméra débranchée, écran retiré) retombent sur « aucun » / la règle par défaut.
     const cameraId = cameras.some((c) => c.deviceId === settings.last.cameraId) ? settings.last.cameraId : null;
@@ -116,7 +123,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     drawBlur();
     blurBtn.addEventListener('click', () => {
       blurBtn.disabled = true;
-      ctx.api.editBlur().then((z) => { zoneCount = z.length; drawBlur(); }, (e: unknown) => showError(e instanceof Error ? e.message : String(e)))
+      overlayTask(ctx.api.editBlur()).then((z) => { zoneCount = z.length; drawBlur(); }, (e: unknown) => showError(e instanceof Error ? e.message : String(e)))
         .finally(() => { blurBtn.disabled = false; });
     });
 
@@ -146,7 +153,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         const pick = el('button', { type: 'button', class: 'secondary' }, 'Choisir la zone');
         pick.addEventListener('click', () => {
           pick.disabled = true;
-          ctx.api.selectZone().then((r) => { if (r) { zone = ctx.pick.zone = r; } drawSub(); refreshStart(); },
+          overlayTask(ctx.api.selectZone()).then((r) => { if (r) { zone = ctx.pick.zone = r; } drawSub(); refreshStart(); },
             (e: unknown) => { showError(e instanceof Error ? e.message : String(e)); pick.disabled = false; });
         });
         sub.append(el('div', { class: 'row' }, pick, dims));
@@ -187,7 +194,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     const start = el('button', { type: 'button', class: 'primary start' },
       'Démarrer', el('small', {}, shortcutLabel(settings.shortcuts.startStop)));
     refreshStart = (): void => {
-      start.disabled = ctx.recState() !== 'idle'
+      start.disabled = ctx.recState() !== 'idle' || overlayOpen > 0
         || !canStart(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId });
     };
     refreshStart();
@@ -229,6 +236,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     triggerStart = (): void => {
       void windowsReady.then(() => {
         if (ctx.recState() !== 'idle') return;
+        if (overlayOpen > 0) { showError(OVERLAY_BUSY); return; }
         const blocker = shortcutStartBlocker(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId, windowGone });
         if (blocker) showError(blocker);
         else if (!start.disabled) start.click();

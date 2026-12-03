@@ -310,6 +310,55 @@ describe('createOverlayCore', () => {
     expect(t.deps.reload).not.toHaveBeenCalled();
   });
 
+  test('isInteractive: true only while a zone selection or a Blur edit is open', async () => {
+    const t = setup();
+    expect(t.core.isInteractive()).toBe(false);
+    const sel = t.core.selectRegion();
+    expect(t.core.isInteractive()).toBe(true);
+    t.core.onSelected({ seq: t.last().seq, rect: null });
+    await sel;
+    expect(t.core.isInteractive()).toBe(false);
+    const blur = t.core.editBlur([]);
+    expect(t.core.isInteractive()).toBe(true);
+    t.core.hide();
+    await blur;
+    expect(t.core.isInteractive()).toBe(false);
+    const cd = t.core.countdown(null);
+    expect(t.core.isInteractive()).toBe(false); // the countdown is not an input grab
+    t.core.hide();
+    await cd;
+  });
+
+  test('cancelActive (close attempt, stop during the countdown): neutral value, frames stay shown', async () => {
+    const t = setup();
+    const frames = [{ x: 10, y: 10, w: 100, h: 100 }];
+    t.core.showFrames(frames);
+    const blur = t.core.editBlur(frames);
+    t.core.cancelActive();
+    await expect(blur).resolves.toEqual(frames);
+    expect(t.last().mode).toBe('frames');
+    expect(t.presents.at(-1)).toBe('passive');
+
+    const cd = t.core.countdown(null);
+    await vi.advanceTimersByTimeAsync(1200);
+    t.core.cancelActive();
+    await expect(cd).resolves.toBe(false);
+    expect(t.deps.escapeKey.unregister).toHaveBeenCalled(); // Escape grab released
+    expect(t.last().mode).toBe('frames');
+    const sent = t.views.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(t.views.length).toBe(sent); // no more digits
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('cancelActive with nothing active changes nothing', () => {
+    const t = setup();
+    t.core.showFrames([{ x: 10, y: 10, w: 100, h: 100 }]);
+    const sent = t.views.length;
+    t.core.cancelActive();
+    expect(t.views.length).toBe(sent);
+  });
+
   test('hide() during the 150 ms after the last digit resolves the countdown with false', async () => {
     const t = setup();
     const cd = t.core.countdown(null);
