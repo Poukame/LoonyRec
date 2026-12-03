@@ -91,7 +91,18 @@ describe('settings', () => {
     expect(keyEventToAccelerator(ev(' ', { altKey: true }))).toBe('Alt+Space');
     expect(keyEventToAccelerator(ev('ArrowUp', { ctrlKey: true, altKey: true, metaKey: true }))).toBe('CommandOrControl+Alt+Super+Up');
     expect(keyEventToAccelerator(ev('5', { metaKey: true }))).toBe('Super+5');
-    expect(keyEventToAccelerator(ev('ArrowLeft', { shiftKey: true }))).toBe('Shift+Left');
+    expect(keyEventToAccelerator(ev('ArrowLeft', { shiftKey: true, ctrlKey: true }))).toBe('CommandOrControl+Shift+Left');
+  });
+  test('keyEventToAccelerator: Shift alone does not make a global shortcut (it would steal typing)', () => {
+    expect(keyEventToAccelerator(ev('R', { shiftKey: true }))).toBeNull();       // capital R
+    expect(keyEventToAccelerator(ev('ArrowLeft', { shiftKey: true }))).toBeNull(); // text selection
+    expect(keyEventToAccelerator(ev('!', { shiftKey: true }))).toBeNull();
+    expect(keyEventToAccelerator(ev('F5', { shiftKey: true }))).toBe('Shift+F5'); // F1–F24 stay allowed
+    expect(keyEventToAccelerator(ev('r', { altKey: true, shiftKey: true }))).toBe('Alt+Shift+R');
+  });
+  test('keyEventToAccelerator: "+" is written Plus (it is the separator of accelerators)', () => {
+    expect(keyEventToAccelerator(ev('+', { ctrlKey: true, shiftKey: true }))).toBe('CommandOrControl+Shift+Plus');
+    expect(keyEventToAccelerator(ev('+', { shiftKey: true }))).toBeNull();
   });
   test('findDuplicateShortcuts', () => {
     expect(findDuplicateShortcuts({ startStop: 'F9', pauseResume: 'F9', blur: 'F10' })).toEqual(['startStop', 'pauseResume']);

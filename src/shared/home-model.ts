@@ -98,7 +98,7 @@ export interface CaptureOutcome { shortcuts: Shortcuts; error: string | null }
  */
 export function applyCapturedShortcut(current: Shortcuts, field: keyof Shortcuts, accelerator: string | null): CaptureOutcome {
   if (accelerator === null) {
-    return { shortcuts: current, error: 'Combinaison non valide : ajoutez Ctrl, Maj ou Alt à une touche.' };
+    return { shortcuts: current, error: 'Combinaison non valide : utilisez Ctrl, Alt ou Super avec une touche (Maj seule ne suffit pas), ou une touche F1 à F24.' };
   }
   const shortcuts = { ...current, [field]: accelerator };
   const other = (Object.keys(shortcuts) as Array<keyof Shortcuts>).find((k) => k !== field && shortcuts[k] === accelerator);

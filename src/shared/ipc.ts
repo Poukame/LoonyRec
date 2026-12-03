@@ -40,6 +40,8 @@ export const IPC = {
   homeDiscardSession: 'home:discard-session',
   homeListUnfinished: 'home:list-unfinished',
   homeOpenFolder: 'home:open-folder',
+  /** Saisie d'un raccourci (Réglages) : true suspend les raccourcis globaux de l'appli, false les rétablit. */
+  homeCaptureShortcuts: 'home:capture-shortcuts',
   // Accueil : main → renderer (événements émis par le contrôleur, Task 12)
   homeState: 'home:state',
   homeProgress: 'home:progress',

@@ -76,6 +76,7 @@ const home = {
   discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),
   listUnfinished: (): Promise<UnfinishedSession[]> => invoke(IPC.homeListUnfinished),
   openFolder: (path: string): Promise<void> => invoke(IPC.homeOpenFolder, path),
+  captureShortcuts: (on: boolean): Promise<void> => invoke(IPC.homeCaptureShortcuts, on),
   onState: (cb: (s: RecState) => void): void => subscribe(IPC.homeState, cb),
   onProgress: (cb: (ratio: number) => void): void => subscribe(IPC.homeProgress, cb),
   onDone: (cb: (r: DoneInfo) => void): void => subscribe(IPC.homeDone, cb),

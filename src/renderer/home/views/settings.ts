@@ -7,7 +7,9 @@ import type { Settings, Shortcuts } from '../../../shared/types';
 
 export interface SettingsCtx { api: Window['myloom']['home']; close(): void }
 
-export function mountSettings(root: HTMLElement, ctx: SettingsCtx): void {
+export function mountSettings(root: HTMLElement, ctx0: SettingsCtx): void {
+  // Pendant la saisie d'un raccourci, ceux de l'appli sont suspendus : les rétablir en quittant la vue.
+  const ctx: SettingsCtx = { ...ctx0, close: () => { void ctx0.api.captureShortcuts(false); ctx0.close(); } };
   const section = el('section', { class: 'view' }, el('h1', {}, 'Réglages'), el('p', { class: 'muted' }, 'Chargement…'));
   root.append(section);
   ctx.api.getSettings().then((s) => render(section, ctx, s), (e: unknown) => {
@@ -41,6 +43,8 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
         'aria-invalid': errors[k] ? 'true' : 'false',
         placeholder: 'Appuyez sur la combinaison…',
       });
+      input.addEventListener('focus', () => void ctx.api.captureShortcuts(true));
+      input.addEventListener('blur', () => void ctx.api.captureShortcuts(false));
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Tab') return;
         e.preventDefault();

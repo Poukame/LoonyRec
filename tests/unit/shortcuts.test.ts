@@ -106,6 +106,49 @@ describe('createShortcutKeeper', () => {
   });
 });
 
+describe('suspension pendant la saisie d\'un raccourci (Réglages)', () => {
+  const keeperOn = (gs: ReturnType<typeof fakeRegistry>, h = handlers()) => {
+    const sc = createShortcuts(gs);
+    return createShortcutKeeper((s) => sc.apply(s, h), () => sc.clear());
+  };
+
+  test('suspend retire les raccourcis de l\'appli (pas ceux des autres modules) ; resume les remet', () => {
+    const gs = fakeRegistry();
+    gs.mine.set('Escape', () => {});
+    const h = handlers();
+    const k = keeperOn(gs, h);
+    k.sync(S);
+    k.suspend();
+    expect([...gs.mine.keys()]).toEqual(['Escape']); // presser Ctrl+R dans le champ ne démarre rien
+    expect(k.resume()).toEqual([]);
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+P', 'Ctrl+R', 'Escape']);
+    gs.mine.get('Ctrl+R')!();
+    expect(h.startStop).toHaveBeenCalledTimes(1);
+  });
+
+  test('un enregistrement pendant la suspension est appliqué à la reprise (dernière valeur)', () => {
+    const gs = fakeRegistry();
+    const k = keeperOn(gs);
+    k.sync(S);
+    k.suspend();
+    k.sync({ ...S, blur: 'Ctrl+K' });
+    expect(gs.mine.size).toBe(0);
+    k.resume();
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+K', 'Ctrl+P', 'Ctrl+R']);
+  });
+
+  test('suspend/resume répétés sont sans effet ; resume rend les raccourcis refusés', () => {
+    const gs = fakeRegistry(['Ctrl+P']);
+    const k = keeperOn(gs);
+    expect(k.resume()).toEqual([]);
+    k.sync(S);
+    k.suspend(); k.suspend();
+    expect(k.resume()).toEqual(['pauseResume']);
+    expect(k.resume()).toEqual([]);
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+R']);
+  });
+});
+
 describe('refusedShortcutsMessage', () => {
   test('nomme les actions concernées', () => {
     expect(refusedShortcutsMessage(['blur'])).toBe('Ce raccourci est déjà utilisé par une autre application : Blur.');

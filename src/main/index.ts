@@ -14,7 +14,7 @@ import { bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } 
 import { SessionStore } from './session/store';
 import { nextOutputBase, validateOutputDir } from './settings';
 import { createSettingsService, type SettingsService } from './settings-service';
-import { applyShortcuts, createShortcutKeeper, refusedShortcuts } from './shortcuts';
+import { applyShortcuts, clearShortcuts, createShortcutKeeper, refusedShortcuts } from './shortcuts';
 import { detectEncoder } from './system/encoder';
 import { canUseParentDeathSignal, parentDeathLaunch } from './system/pdeathsig';
 import { listMics, systemAudioSource } from './system/pactl';
@@ -347,7 +347,7 @@ app.whenReady().then(async () => {
     const refused = applyShortcuts(s, shortcutHandlers);
     if (refused.length > 0) console.warn('[raccourcis] refusés :', refused);
     return refused;
-  });
+  }, clearShortcuts);
   shortcuts.sync(settings.shortcuts);
 
   /** Chaque enregistrement des réglages ré-applique (ou retente) les raccourcis ; un refus est affiché. */
@@ -368,6 +368,10 @@ app.whenReady().then(async () => {
     isActiveSession: (id) => id === activeSessionId || id === finalizing,
     startRecording: (cfg) => startRecording(cfg),
     finalizeSession,
+    captureShortcuts: (on) => {
+      if (on) shortcuts.suspend();
+      else shortcuts.resume(); // un refus éventuel est signalé à l'enregistrement des réglages
+    },
   });
   // Pendant un enregistrement ou un assemblage, fermer l'accueil le masque (l'appli continue) ;
   // il réapparaît à la fin. Hors de ces moments (ou quand l'appli se ferme), il ferme l'appli.

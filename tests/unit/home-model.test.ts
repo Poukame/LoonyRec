@@ -41,6 +41,8 @@ describe('raccourcis', () => {
     const r = applyCapturedShortcut(s, 'blur', null);
     expect(r.shortcuts).toBe(s);
     expect(r.error).toMatch(/non valide/);
+    // Maj seule ne suffit pas : le message ne doit pas la proposer comme modificateur suffisant.
+    expect(r.error).toBe('Combinaison non valide : utilisez Ctrl, Alt ou Super avec une touche (Maj seule ne suffit pas), ou une touche F1 à F24.');
   });
   test('combinaison valide sans doublon', () => {
     const r = applyCapturedShortcut(s, 'blur', 'Alt+F9');

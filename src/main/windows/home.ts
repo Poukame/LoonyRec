@@ -36,6 +36,8 @@ export interface HomeDeps {
   isActiveSession(id: string): boolean;
   startRecording(cfg: StartRequest): Promise<void>;
   finalizeSession(id: string): Promise<void>;
+  /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
+  captureShortcuts(on: boolean): void;
   system?: HomeSystem;
 }
 
@@ -102,6 +104,7 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     },
     listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
+    captureShortcuts: (on: boolean): void => deps.captureShortcuts(on === true),
   };
 }
 
@@ -203,6 +206,10 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeDiscardSession, (_e, id: string) => h.discardSession(id));
   ipc.handle(IPC.homeListUnfinished, () => h.listUnfinished());
   ipc.handle(IPC.homeOpenFolder, (_e, p: string) => h.openFolder(p));
+  ipc.handle(IPC.homeCaptureShortcuts, (_e, on: boolean) => h.captureShortcuts(on));
+  // Page rechargée ou fenêtre quittée pendant une saisie : les raccourcis ne restent jamais suspendus.
+  win.webContents.on('did-finish-load', () => deps.captureShortcuts(false));
+  win.on('blur', () => deps.captureShortcuts(false));
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/home/index.html`);

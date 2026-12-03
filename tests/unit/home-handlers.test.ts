@@ -32,6 +32,7 @@ function setup(over: Record<string, unknown> = {}) {
     isActiveSession: vi.fn((id: string) => id === 'active'),
     startRecording: vi.fn(async () => undefined),
     finalizeSession: vi.fn(async () => undefined),
+    captureShortcuts: vi.fn(),
     ...over,
   };
   const system = { listDisplays: () => [], listWindows: async () => [], pickDirectory: async () => null, openFolder: async () => undefined };
@@ -44,6 +45,14 @@ describe('home handlers', () => {
     expect(await h.editBlur()).toHaveLength(2);
     expect(calls).toEqual(['edit:1', 'frames:2']);
     expect(getZones()).toHaveLength(2);
+  });
+
+  test('captureShortcuts relaie la suspension des raccourcis (seul true suspend)', () => {
+    const { h, deps } = setup();
+    h.captureShortcuts(true);
+    h.captureShortcuts('yes' as never);
+    h.captureShortcuts(false);
+    expect(deps.captureShortcuts.mock.calls).toEqual([[true], [false], [false]]);
   });
 
   test('setCamera relaie à la bulle et l\'affiche seulement si une caméra est choisie', () => {

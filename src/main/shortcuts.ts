@@ -36,6 +36,11 @@ export function createShortcuts(gs: ShortcutRegistry) {
       }
       return refused;
     },
+    /** Retire les raccourcis inscrits par `apply` (ceux des autres modules restent). */
+    clear(): void {
+      for (const a of applied) gs.unregister(a);
+      applied = [];
+    },
     /**
      * Parmi `keys`, les raccourcis que le système refuse. Seuls les accélérateurs absents sont sondés
      * (inscription puis retrait) ; un accélérateur déjà inscrit par l'application n'est jamais retiré.
@@ -54,13 +59,19 @@ export function createShortcuts(gs: ShortcutRegistry) {
 /**
  * Garde les raccourcis synchronisés avec les réglages : ré-applique quand ils changent, et retente
  * tant qu'un raccourci est refusé (l'autre application a pu le libérer entre-temps).
+ * Suspendus pendant la saisie d'un raccourci dans les Réglages : presser une combinaison déjà
+ * utilisée par l'appli ne doit pas déclencher son action.
  */
-export function createShortcutKeeper(apply: (s: Shortcuts) => Array<keyof Shortcuts>) {
+export function createShortcutKeeper(apply: (s: Shortcuts) => Array<keyof Shortcuts>, clear: () => void = () => undefined) {
   let applied = '';
   let refused: Array<keyof Shortcuts> = [];
-  return {
-    /** Renvoie les raccourcis actuellement refusés. */
+  let suspended = false;
+  let latest: Shortcuts | null = null;
+  const keeper = {
+    /** Renvoie les raccourcis actuellement refusés (rien pendant une suspension : appliqués à la reprise). */
     sync(s: Shortcuts): Array<keyof Shortcuts> {
+      latest = s;
+      if (suspended) return [];
       const key = JSON.stringify(s);
       if (key === applied && refused.length === 0) return [];
       applied = key;
@@ -68,7 +79,20 @@ export function createShortcutKeeper(apply: (s: Shortcuts) => Array<keyof Shortc
       return [...refused];
     },
     refused: (): Array<keyof Shortcuts> => [...refused],
+    suspend(): void {
+      if (suspended) return;
+      suspended = true;
+      clear();
+      applied = '';
+    },
+    /** Ré-inscrit les derniers raccourcis ; renvoie ceux refusés. */
+    resume(): Array<keyof Shortcuts> {
+      if (!suspended) return [];
+      suspended = false;
+      return latest ? keeper.sync(latest) : [];
+    },
   };
+  return keeper;
 }
 
 let shared: ReturnType<typeof createShortcuts> | null = null;
@@ -76,6 +100,10 @@ const electronShortcuts = (): ReturnType<typeof createShortcuts> => (shared ??= 
 
 export function applyShortcuts(s: Shortcuts, h: ShortcutHandlers): Array<keyof Shortcuts> {
   return electronShortcuts().apply(s, h);
+}
+
+export function clearShortcuts(): void {
+  electronShortcuts().clear();
 }
 
 export function refusedShortcuts(s: Shortcuts, keys: Array<keyof Shortcuts>): Array<keyof Shortcuts> {
