@@ -10,12 +10,17 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:ext": "node extension/build.mjs",
+    "typecheck:ext": "tsc --noEmit -p extension/tsconfig.json"
   },
   "devDependencies": {
+    "@types/chrome": "^0.3.9",
     "@types/node": "^26.6.11",
     "electron": "^45.6.0",
     "electron-vite": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
