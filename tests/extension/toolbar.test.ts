@@ -145,3 +145,37 @@ test('open twice is idempotent and close removes listeners', () => {
   tb.close();
   expect(document.querySelectorAll('[data-myloom-toolbar]').length).toBe(0);
 });
+
+test('clicking <html> or <body> is a no-op and never blurs the toolbar', () => {
+  const { tb, state } = setup();
+  tb.open();
+  for (const t of [document.documentElement, document.body]) {
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
+    t.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  }
+  expect(state.selectors).toEqual([]);
+  expect(document.querySelectorAll(`[${BLUR_ATTR}]`).length).toBe(0);
+});
+
+test('touch events are swallowed in select mode', () => {
+  const { tb } = setup();
+  const l = vi.fn();
+  const b = document.getElementById('btn')!;
+  b.addEventListener('touchstart', l);
+  tb.open();
+  const ev = new Event('touchstart', { bubbles: true, cancelable: true });
+  b.dispatchEvent(ev);
+  expect(l).not.toHaveBeenCalled();
+  expect(ev.defaultPrevented).toBe(true);
+});
+
+test('listeners are on window in capture phase (beat page capture listeners on document)', () => {
+  const { tb } = setup();
+  const l = vi.fn();
+  document.addEventListener('click', l, true);
+  tb.open();
+  document.getElementById('btn')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  document.removeEventListener('click', l, true);
+  expect(l).not.toHaveBeenCalled();
+});

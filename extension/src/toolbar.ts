@@ -44,6 +44,9 @@ export function createToolbar(doc: Document, state: BlurState, onClose: () => vo
   root.append(style, bar, hl);
 
   let opened = false;
+  const win: EventTarget = doc.defaultView ?? doc;
+  // <html> et <body> sont refusés : flouter <html> flouterait aussi la barre.
+  const isRoot = (t: Element): boolean => t === doc.documentElement || t === doc.body;
 
   const inHost = (e: Event): boolean => e.composedPath().includes(host);
 
@@ -56,11 +59,11 @@ export function createToolbar(doc: Document, state: BlurState, onClose: () => vo
     if (inHost(e)) return;
     swallow(e);
     const t = e.target;
-    if (t instanceof Element) state.toggle(t);
+    if (t instanceof Element && !isRoot(t)) state.toggle(t);
   };
   const onMove = (e: Event): void => {
     const t = e.target;
-    if (inHost(e) || !(t instanceof Element)) {
+    if (inHost(e) || !(t instanceof Element) || isRoot(t)) {
       hl.style.display = 'none';
       return;
     }
@@ -76,7 +79,7 @@ export function createToolbar(doc: Document, state: BlurState, onClose: () => vo
   };
 
   // Les autres événements de souris sont aussi bloqués pour que la page ne réagisse pas.
-  const swallowed = ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'auxclick', 'contextmenu'];
+  const swallowed = ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'dblclick', 'auxclick', 'contextmenu', 'touchstart', 'touchend'];
 
   const tb: Toolbar = {
     host,
@@ -88,18 +91,18 @@ export function createToolbar(doc: Document, state: BlurState, onClose: () => vo
       opened = true;
       hl.style.display = 'none';
       doc.documentElement.appendChild(host);
-      doc.addEventListener('click', onClick, true);
-      doc.addEventListener('mousemove', onMove, true);
-      doc.addEventListener('keydown', onKey, true);
-      for (const t of swallowed) doc.addEventListener(t, swallow, true);
+      win.addEventListener('click', onClick, true);
+      win.addEventListener('mousemove', onMove, true);
+      win.addEventListener('keydown', onKey, true);
+      for (const t of swallowed) win.addEventListener(t, swallow, true);
     },
     close() {
       if (!opened) return;
       opened = false;
-      doc.removeEventListener('click', onClick, true);
-      doc.removeEventListener('mousemove', onMove, true);
-      doc.removeEventListener('keydown', onKey, true);
-      for (const t of swallowed) doc.removeEventListener(t, swallow, true);
+      win.removeEventListener('click', onClick, true);
+      win.removeEventListener('mousemove', onMove, true);
+      win.removeEventListener('keydown', onKey, true);
+      for (const t of swallowed) win.removeEventListener(t, swallow, true);
       host.remove();
       onClose();
     },

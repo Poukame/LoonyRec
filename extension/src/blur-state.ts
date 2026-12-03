@@ -36,6 +36,13 @@ export class BlurState {
     this.emit();
   }
 
+  // Remplace la liste (changement de page dans une SPA) sans émettre : rien à sauvegarder.
+  load(selectors: string[]): void {
+    this.doc.querySelectorAll(`[${BLUR_ATTR}]`).forEach((e) => e.removeAttribute(BLUR_ATTR));
+    this.list = [...selectors];
+    this.applyAll();
+  }
+
   clear(): void {
     this.doc.querySelectorAll(`[${BLUR_ATTR}]`).forEach((e) => e.removeAttribute(BLUR_ATTR));
     this.list = [];

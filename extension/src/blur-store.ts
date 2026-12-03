@@ -8,66 +8,81 @@ export function pageKey(loc: { origin: string; pathname: string }): string {
   return `${loc.origin}${loc.pathname}`;
 }
 
+export interface SessionKVOptions {
+  /** Délai avant la seconde tentative d'une lecture (le worker pose setAccessLevel au démarrage). */
+  retryDelayMs?: number;
+}
+
 // Stockage de session (effacé à la fermeture du navigateur). Si chrome.storage.session
-// est absent ou inaccessible au content script, on retombe sur la mémoire de la page
-// (sans planter) et on le signale une seule fois.
-export function chromeSessionKV(): KV {
-  const memory = new Map<string, string[]>();
+// est absent ou inaccessible, les écritures restent en mémoire (sans planter, une seule
+// alerte) puis sont recopiées dans le stockage dès qu'il répond : le repli n'est jamais définitif.
+export function chromeSessionKV(opts: SessionKVOptions = {}): KV {
+  const retryDelay = opts.retryDelayMs ?? 400;
+  // Écritures pas encore stockées ; undefined = suppression en attente.
+  const pending = new Map<string, string[] | undefined>();
   let warned = false;
-  const fallback = (err: unknown): void => {
+  const warn = (err: unknown): void => {
     if (warned) return;
     warned = true;
-    console.warn('my-loom Blur : stockage de session indisponible, mémoire seule.', err);
+    console.warn('my-loom Blur : stockage de session indisponible, mémoire en attendant.', err);
   };
-  const session = (): chrome.storage.StorageArea | undefined => {
-    try {
-      return typeof chrome !== 'undefined' ? chrome.storage?.session : undefined;
-    } catch {
-      return undefined;
+  const area = (): chrome.storage.StorageArea => {
+    const s = typeof chrome !== 'undefined' ? chrome.storage?.session : undefined;
+    if (!s) throw new Error('chrome.storage.session absent');
+    return s;
+  };
+  const flush = async (s: chrome.storage.StorageArea): Promise<void> => {
+    for (const [k, v] of [...pending]) {
+      if (v === undefined) await s.remove(k);
+      else await s.set({ [k]: v });
+      if (pending.get(k) === v) pending.delete(k);
     }
   };
-  // Une fois le stockage en échec, on reste en mémoire pour rester cohérent.
-  let useMemory = false;
-  const run = async <T>(op: (s: chrome.storage.StorageArea) => Promise<T>, mem: () => T): Promise<T> => {
-    const s = session();
-    if (!s || useMemory) {
-      if (!s && !useMemory) {
-        useMemory = true;
-        fallback('chrome.storage.session absent');
-      }
-      return mem();
-    }
-    try {
-      return await op(s);
-    } catch (err) {
-      useMemory = true;
-      fallback(err);
-      return mem();
-    }
+  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  const read = async (key: string): Promise<string[] | undefined> => {
+    const s = area();
+    await flush(s);
+    const v = (await s.get(key))[key];
+    return Array.isArray(v) ? (v as string[]) : undefined;
   };
+  const write = async (key: string, v: string[] | undefined): Promise<void> => {
+    pending.set(key, v);
+    const s = area();
+    await flush(s);
+  };
+
   return {
-    get: (key) =>
-      run(
-        async (s) => {
-          const r = await s.get(key);
-          const v = r[key];
-          return Array.isArray(v) ? (v as string[]) : undefined;
-        },
-        () => memory.get(key),
-      ),
-    set: (key, v) =>
-      run(
-        async (s) => {
-          await s.set({ [key]: v });
-        },
-        () => void memory.set(key, v),
-      ),
-    remove: (key) =>
-      run(
-        async (s) => {
-          await s.remove(key);
-        },
-        () => void memory.delete(key),
-      ),
+    async get(key) {
+      try {
+        return await read(key);
+      } catch (err) {
+        if (retryDelay > 0) {
+          await sleep(retryDelay);
+          try {
+            return await read(key);
+          } catch (err2) {
+            warn(err2);
+          }
+        } else {
+          warn(err);
+        }
+      }
+      return pending.get(key);
+    },
+    async set(key, v) {
+      try {
+        await write(key, v);
+      } catch (err) {
+        warn(err);
+      }
+    },
+    async remove(key) {
+      try {
+        await write(key, undefined);
+      } catch (err) {
+        warn(err);
+      }
+    },
   };
 }

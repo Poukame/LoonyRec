@@ -60,7 +60,7 @@ test('chromeSessionKV falls back to memory and logs once when storage is unavail
     },
   });
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const kv = chromeSessionKV();
+  const kv = chromeSessionKV({ retryDelayMs: 0 });
   await expect(kv.set('k', ['x'])).resolves.toBeUndefined();
   expect(await kv.get('k')).toEqual(['x']);
   await kv.remove('k');
@@ -71,7 +71,53 @@ test('chromeSessionKV falls back to memory and logs once when storage is unavail
 test('chromeSessionKV works in memory when chrome.storage.session is missing', async () => {
   vi.stubGlobal('chrome', {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const kv = chromeSessionKV();
+  const kv = chromeSessionKV({ retryDelayMs: 0 });
   await kv.set('k', ['y']);
   expect(await kv.get('k')).toEqual(['y']);
+});
+
+test('fallback is not sticky: memory writes are synced once storage works', async () => {
+  const store: Record<string, unknown> = {};
+  let ok = false;
+  vi.stubGlobal('chrome', {
+    storage: {
+      session: {
+        get: async (k: string) => {
+          if (!ok) throw new Error('denied');
+          return k in store ? { [k]: store[k] } : {};
+        },
+        set: async (o: Record<string, unknown>) => {
+          if (!ok) throw new Error('denied');
+          Object.assign(store, o);
+        },
+        remove: async (k: string) => {
+          if (!ok) throw new Error('denied');
+          delete store[k];
+        },
+      },
+    },
+  });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const kv = chromeSessionKV({ retryDelayMs: 0 });
+  await kv.set('a', ['1']);
+  expect(store.a).toBeUndefined();
+  ok = true;
+  await kv.set('b', ['2']);
+  expect(store).toEqual({ a: ['1'], b: ['2'] });
+  expect(await kv.get('a')).toEqual(['1']);
+});
+
+test('get retries once after a short delay (worker cold start)', async () => {
+  let calls = 0;
+  vi.stubGlobal('chrome', {
+    storage: {
+      session: {
+        get: async (k: string) => {
+          if (++calls === 1) throw new Error('not ready');
+          return { [k]: ['saved'] };
+        },
+      },
+    },
+  });
+  expect(await chromeSessionKV({ retryDelayMs: 5 }).get('k')).toEqual(['saved']);
 });
