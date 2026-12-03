@@ -57,7 +57,7 @@ async function ffmpegLaunchers(): Promise<{
   return {
     capture: (args) => {
       const l = parentDeathLaunch(args, 'INT');
-      return startCapture(l.args, l.bin);
+      return startCapture(l.args, l.bin, { processGroup: true }); // SIGINT/SIGKILL de secours atteignent ffmpeg
     },
     assembly: (signal) => ({ bin: 'setpriv', prefix: assemblyPrefix, signal }),
   };
@@ -280,6 +280,7 @@ app.whenReady().then(async () => {
         prepared = await prepare(raw);
       } catch (e) {
         bubble.setConstraint(null);
+        showHome(); // l'accueil a pu être fermé (masqué) pendant la préparation
         home.events.error(errMsg(e));
         return;
       }
@@ -313,10 +314,12 @@ app.whenReady().then(async () => {
       onDone(r);
     } catch (e) {
       console.error('[reprise] assemblage échoué :', e);
+      showHome(); // fermé pendant la finalisation : l'accueil (seule fenêtre hors enregistrement) revient avec l'erreur
       onError(`La vidéo n'a pas pu être assemblée : ${errMsg(e)}. Les fichiers bruts sont conservés.`);
     } finally {
       finalizing = null;
       home.events.state('idle');
+      showHome();
     }
   }
 

@@ -18,10 +18,30 @@ function safeCall(cb: (code: number | null) => void, code: number | null): void 
   }
 }
 
+export interface CaptureOptions {
+  /**
+   * Lanceur intermédiaire (voir system/pdeathsig) : le processus est mis dans son propre groupe et
+   * les signaux de secours (SIGINT, SIGKILL) visent tout le groupe, donc ffmpeg lui-même.
+   */
+  processGroup?: boolean;
+}
+
 /** Lance ffmpeg ; stop() = 'q' sur stdin (arrêt propre), puis SIGINT, puis SIGKILL. */
-export function startCapture(args: string[], bin = 'ffmpeg'): CaptureHandle {
+export function startCapture(args: string[], bin = 'ffmpeg', opts: CaptureOptions = {}): CaptureHandle {
   const spawnEpochMs = Date.now();
-  const proc = spawn(bin, args, { stdio: ['pipe', 'ignore', 'pipe'] });
+  const group = opts.processGroup === true;
+  const proc = spawn(bin, args, { stdio: ['pipe', 'ignore', 'pipe'], detached: group });
+  const signal = (sig: NodeJS.Signals): void => {
+    if (group && proc.pid !== undefined) {
+      try {
+        process.kill(-proc.pid, sig);
+      } catch {
+        proc.kill(sig); // groupe déjà vide
+      }
+    } else {
+      proc.kill(sig);
+    }
+  };
   let stderr = '';
   let exited = false;
   let exitCode: number | null = null;
@@ -59,10 +79,10 @@ export function startCapture(args: string[], bin = 'ffmpeg'): CaptureHandle {
         if (exited) return;
         proc.stdin?.write('q\n');
         const t1 = setTimeout(() => {
-          if (!exited) proc.kill('SIGINT');
+          if (!exited) signal('SIGINT');
         }, SIGINT_AFTER_MS);
         const t2 = setTimeout(() => {
-          if (!exited) proc.kill('SIGKILL');
+          if (!exited) signal('SIGKILL');
         }, SIGINT_AFTER_MS + SIGKILL_AFTER_MS);
         await exitPromise;
         clearTimeout(t1);

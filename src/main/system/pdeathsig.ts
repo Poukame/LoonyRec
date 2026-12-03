@@ -8,15 +8,19 @@ import { run } from './exec';
  * un second SIGINT comme « sortie immédiate » (fichier non finalisé). Pour un arrêt propre, ffmpeg est
  * l'enfant d'un `sh` intermédiaire (un seul thread) : l'appli meurt → `sh` reçoit SIGKILL → ffmpeg
  * reçoit un seul SIGINT et finalise son fichier. stdin (commande « q ») et stderr sont hérités.
+ *
+ * Arrêt forcé (capture) : lancer avec `processGroup` (startCapture) pour que SIGINT/SIGKILL visent
+ * tout le groupe ; `sh` neutralise SIGINT par un gestionnaire vide (`trap :`, remis par défaut chez
+ * l'enfant à l'exec, contrairement à `trap ''`), donc ffmpeg reçoit ce SIGINT une seule fois.
  */
 export interface Launch { bin: string; args: string[] }
 
 /** `sig` : signal reçu par ffmpeg une seule fois à la mort de l'appli ('INT' = arrêt propre, 'KILL'). */
-export function parentDeathLaunch(ffmpegArgs: string[], sig: 'INT' | 'KILL'): Launch {
+export function parentDeathLaunch(ffmpegArgs: string[], sig: 'INT' | 'KILL', program = 'ffmpeg'): Launch {
   return {
     bin: 'setpriv',
     // `; exit $?` empêche sh de remplacer son processus par la commande (il doit rester le parent).
-    args: ['--pdeathsig', 'KILL', 'sh', '-c', `setpriv --pdeathsig ${sig} -- "$@"; exit $?`, 'sh', 'ffmpeg', ...ffmpegArgs],
+    args: ['--pdeathsig', 'KILL', 'sh', '-c', `trap : INT; setpriv --pdeathsig ${sig} -- "$@"; exit $?`, 'sh', program, ...ffmpegArgs],
   };
 }
 
