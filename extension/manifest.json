@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "my-loom Blur",
+  "name": "LoonyRec Blur",
   "version": "0.1.0",
   "description": "Floute des éléments de la page pour les enregistrements d'écran.",
   "permissions": ["storage"],

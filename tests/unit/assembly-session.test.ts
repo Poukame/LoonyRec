@@ -5,7 +5,7 @@ import type { SessionJournal } from '../../src/main/session/store';
 const journal = (over: Partial<SessionJournal> = {}): SessionJournal => ({
   version: 1, id: 's1', createdAt: '2026-12-02T10:00:00.000Z', status: 'stopped', mode: 'zone',
   captureRect: { x: 0, y: 0, w: 320, h: 240 }, encoder: 'libx264', audio: { mic: null, system: null },
-  hasWebcam: true, outputBase: '/out/my-loom_x',
+  hasWebcam: true, outputBase: '/out/LoonyRec_x',
   segments: [
     { index: 0, captureFile: 'capture_0.mkv', captureSpawnEpochMs: 1, webcamFile: 'webcam_0.webm', webcamStartEpochMs: 2, zones: [] },
     { index: 1, captureFile: 'capture_1.mkv', captureSpawnEpochMs: 3, webcamFile: 'webcam_1.webm', webcamStartEpochMs: 4, zones: [] },
@@ -47,12 +47,12 @@ describe('assembleJournal', () => {
     });
     const f = fs();
     const r = await assembleJournal(journal(), '/sessions/s1', (x) => seen.push(x), { probe, run, ...f });
-    expect(r).toEqual({ mainPath: '/out/my-loom_x.mp4', webcamPath: '/out/my-loom_x_webcam.mp4' });
+    expect(r).toEqual({ mainPath: '/out/LoonyRec_x.mp4', webcamPath: '/out/LoonyRec_x_webcam.mp4' });
     // ffmpeg écrit des noms temporaires ; renommés vers les noms finaux seulement après les deux succès.
-    expect(calls).toEqual([{ out: '/out/my-loom_x.part.mp4', total: 8 }, { out: '/out/my-loom_x_webcam.part.mp4', total: 8 }]);
+    expect(calls).toEqual([{ out: '/out/LoonyRec_x.part.mp4', total: 8 }, { out: '/out/LoonyRec_x_webcam.part.mp4', total: 8 }]);
     expect(f.ops).toEqual([
-      'rename /out/my-loom_x.part.mp4 -> /out/my-loom_x.mp4',
-      'rename /out/my-loom_x_webcam.part.mp4 -> /out/my-loom_x_webcam.mp4',
+      'rename /out/LoonyRec_x.part.mp4 -> /out/LoonyRec_x.mp4',
+      'rename /out/LoonyRec_x_webcam.part.mp4 -> /out/LoonyRec_x_webcam.mp4',
     ]);
     expect(seen.map((x) => Number(x.toFixed(3)))).toEqual([0.35, 0.7, 0.85, 1]);
   });
@@ -63,7 +63,7 @@ describe('assembleJournal', () => {
     const f = fs();
     const r = await assembleJournal(journal({ hasWebcam: false }), '/d', (x) => seen.push(x), { probe, run, ...f });
     expect(r.webcamPath).toBeNull();
-    expect(f.ops).toEqual(['rename /out/my-loom_x.part.mp4 -> /out/my-loom_x.mp4']);
+    expect(f.ops).toEqual(['rename /out/LoonyRec_x.part.mp4 -> /out/LoonyRec_x.mp4']);
     expect(run).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([0.5]);
   });
@@ -82,22 +82,22 @@ describe('assembleJournal', () => {
     const run = vi.fn(async () => { if (++n === 2) throw new Error('ffmpeg a échoué'); });
     await expect(assembleJournal(journal(), '/d', () => undefined, { probe, run, ...f })).rejects.toThrow('ffmpeg a échoué');
     expect(f.rename).not.toHaveBeenCalled();
-    expect(f.ops).toEqual(['rm /out/my-loom_x.part.mp4', 'rm /out/my-loom_x_webcam.part.mp4']);
+    expect(f.ops).toEqual(['rm /out/LoonyRec_x.part.mp4', 'rm /out/LoonyRec_x_webcam.part.mp4']);
   });
 
   test('assemblage interrompu (signal) : .part supprimés', async () => {
     const f = fs();
     const run = vi.fn(async () => { throw new Error('assemblage interrompu'); });
     await expect(assembleJournal(journal(), '/d', () => undefined, { probe, run, ...f })).rejects.toThrow('interrompu');
-    expect(f.ops).toEqual(['rm /out/my-loom_x.part.mp4', 'rm /out/my-loom_x_webcam.part.mp4']);
+    expect(f.ops).toEqual(['rm /out/LoonyRec_x.part.mp4', 'rm /out/LoonyRec_x_webcam.part.mp4']);
   });
 
   test('échec d\'un renommage : .part restants supprimés', async () => {
     const f = fs();
     f.rename.mockImplementationOnce(async () => { throw new Error('EXDEV'); });
     await expect(assembleJournal(journal(), '/d', () => undefined, { probe, run: vi.fn(async () => {}), ...f })).rejects.toThrow('EXDEV');
-    expect(f.remove).toHaveBeenCalledWith('/out/my-loom_x.part.mp4');
-    expect(f.remove).toHaveBeenCalledWith('/out/my-loom_x_webcam.part.mp4');
+    expect(f.remove).toHaveBeenCalledWith('/out/LoonyRec_x.part.mp4');
+    expect(f.remove).toHaveBeenCalledWith('/out/LoonyRec_x_webcam.part.mp4');
   });
 
   describe('repli logiciel (h264_vaapi en échec)', () => {
@@ -112,16 +112,16 @@ describe('assembleJournal', () => {
         if (encoderOf(args) === 'h264_vaapi') throw new Error('ffmpeg a échoué (code 1) : vaapi');
       });
       const r = await assembleJournal(vaapi(), '/d', () => undefined, { probe, run, ...f });
-      expect(r.mainPath).toBe('/out/my-loom_x.mp4');
+      expect(r.mainPath).toBe('/out/LoonyRec_x.mp4');
       expect(runs).toEqual([
-        { out: '/out/my-loom_x.part.mp4', enc: 'h264_vaapi', device: true },
-        { out: '/out/my-loom_x.part.mp4', enc: 'libx264', device: false },
-        { out: '/out/my-loom_x_webcam.part.mp4', enc: 'libx264', device: false },
+        { out: '/out/LoonyRec_x.part.mp4', enc: 'h264_vaapi', device: true },
+        { out: '/out/LoonyRec_x.part.mp4', enc: 'libx264', device: false },
+        { out: '/out/LoonyRec_x_webcam.part.mp4', enc: 'libx264', device: false },
       ]);
       expect(f.ops).toEqual([
-        'rm /out/my-loom_x.part.mp4', // .part du premier essai retiré avant la relance
-        'rename /out/my-loom_x.part.mp4 -> /out/my-loom_x.mp4',
-        'rename /out/my-loom_x_webcam.part.mp4 -> /out/my-loom_x_webcam.mp4',
+        'rm /out/LoonyRec_x.part.mp4', // .part du premier essai retiré avant la relance
+        'rename /out/LoonyRec_x.part.mp4 -> /out/LoonyRec_x.mp4',
+        'rename /out/LoonyRec_x_webcam.part.mp4 -> /out/LoonyRec_x_webcam.mp4',
       ]);
     });
 
@@ -143,7 +143,7 @@ describe('assembleJournal', () => {
       await expect(assembleJournal(vaapi(), '/d', () => undefined, { probe, run, ...f })).rejects.toThrow('ffmpeg a échoué');
       expect(run).toHaveBeenCalledTimes(2);
       expect(f.rename).not.toHaveBeenCalled();
-      expect(f.ops.slice(-2)).toEqual(['rm /out/my-loom_x.part.mp4', 'rm /out/my-loom_x_webcam.part.mp4']);
+      expect(f.ops.slice(-2)).toEqual(['rm /out/LoonyRec_x.part.mp4', 'rm /out/LoonyRec_x_webcam.part.mp4']);
     });
 
     test('assemblage interrompu (fermeture de l\'appli) : pas de relance', async () => {

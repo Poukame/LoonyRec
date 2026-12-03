@@ -87,6 +87,8 @@ const home = {
 const controlbar = {
   onView: (cb: (view: BarView) => void): void => subscribe(IPC.controlbarView, cb),
   action: (button: BarButton): void => ipcRenderer.send(IPC.controlbarAction, button),
+  dragStart: (x: number, y: number): void => ipcRenderer.send(IPC.controlbarDragStart, { x, y }),
+  dragEnd: (): void => ipcRenderer.send(IPC.controlbarDragEnd),
 };
 
 const api = { bubble, overlay, home, controlbar };

@@ -44,6 +44,8 @@ button.link.danger { color: var(--danger); }
 .switch .knob { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .12s; }
 .switch[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
 .switch[aria-checked=true] .knob { transform: translateX(18px); background: #fff; }
+/* L'attribut hidden doit l'emporter sur les display: flex/grid des composants. */
+[hidden] { display: none !important; }
 .banner { border-radius: 8px; padding: 10px 12px; margin: 0; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .banner p { margin: 0; }
 .banner.error, .field-error { color: var(--danger); }

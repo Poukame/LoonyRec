@@ -1,5 +1,6 @@
 import { createCamera } from './camera';
 import { drawFrame } from './compositor';
+import { createGlCompositor } from './gl-compositor';
 import { createFrameLoop } from './frame-loop';
 import { loadWithRetry } from './load-retry';
 import { createSegmenter, type Segmenter } from './segmenter';
@@ -13,8 +14,20 @@ const disc = document.getElementById('disc') as HTMLDivElement;
 const handle = document.getElementById('handle') as HTMLDivElement;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const video = document.getElementById('source') as HTMLVideoElement;
-const ctx = canvas.getContext('2d', { alpha: false });
-if (!ctx) throw new Error('contexte 2D indisponible');
+// Composition WebGL (flou de qualité « visio ») ; repli sur le rendu 2D si WebGL2 est indisponible.
+const glc = createGlCompositor(canvas);
+const ctx = glc ? null : canvas.getContext('2d', { alpha: false });
+if (!glc && !ctx) throw new Error('aucun contexte de rendu disponible');
+console.info(`[bubble] composition ${glc ? 'WebGL2' : '2D (repli)'}`);
+const render = (mask: Float32Array | null): void => {
+  if (glc) glc.draw(video, mask, blurOn);
+  else drawFrame(ctx!, video, mask, blurOn);
+};
+const blank = (): void => {
+  if (glc) { glc.clear(); return; }
+  ctx!.fillStyle = '#000';
+  ctx!.fillRect(0, 0, canvas.width, canvas.height);
+};
 
 // --- Caméra -------------------------------------------------------------
 let blurOn = false;
@@ -36,8 +49,7 @@ const camera = createCamera({
   detach() {
     loop.stop();
     video.srcObject = null;
-    ctx!.fillStyle = '#000';
-    ctx!.fillRect(0, 0, canvas.width, canvas.height);
+    blank();
   },
   ready: (deviceId) => api.cameraReady(deviceId),
   lost: () => api.cameraLost(),
@@ -89,7 +101,7 @@ function renderFrame(): void {
   const t0 = performance.now();
   const mask = segment(t0);
   const t1 = performance.now();
-  drawFrame(ctx!, video, mask, blurOn);
+  render(mask);
   frames++;
   segMs += t1 - t0;
   drawMs += performance.now() - t1;

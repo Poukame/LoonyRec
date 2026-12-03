@@ -9,7 +9,7 @@ export function mountProgress(root: HTMLElement): ProgressHandle {
   root.append(el('section', { class: 'view center' },
     el('h1', {}, 'Assemblage de la vidéo…'),
     bar, pct,
-    el('p', { class: 'muted' }, 'Ne fermez pas my-loom, cela ne prend que quelques instants.')));
+    el('p', { class: 'muted' }, 'Ne fermez pas LoonyRec, cela ne prend que quelques instants.')));
   return {
     update(ratio) {
       const p = progressPercent(ratio);

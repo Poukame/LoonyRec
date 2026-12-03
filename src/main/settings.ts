@@ -72,7 +72,7 @@ export async function validateOutputDir(dir: string): Promise<string | null> {
 const p2 = (n: number) => String(n).padStart(2, '0');
 
 export function outputBaseName(date: Date): string {
-  return `my-loom_${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())}`
+  return `LoonyRec_${date.getFullYear()}-${p2(date.getMonth() + 1)}-${p2(date.getDate())}`
     + `_${p2(date.getHours())}-${p2(date.getMinutes())}-${p2(date.getSeconds())}`;
 }
 

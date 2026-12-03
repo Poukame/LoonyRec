@@ -174,11 +174,11 @@ describe('conversions', () => {
     expect(r[1].internal).toBe(true);
   });
 
-  test('toWindowInfos : exclut les fenêtres de my-loom, sans xid ou sans titre', () => {
+  test('toWindowInfos : exclut les fenêtres de LoonyRec, sans xid ou sans titre', () => {
     const t = { toDataURL: () => 'data:image/png;base64,AA' };
     const r = toWindowInfos([
       { id: 'window:10:0', name: 'Autre', thumbnail: t },
-      { id: 'window:11:0', name: 'my-loom', thumbnail: t },
+      { id: 'window:11:0', name: 'LoonyRec', thumbnail: t },
       { id: 'screen:0:0', name: 'Écran', thumbnail: t },
       { id: 'window:12:0', name: '  ', thumbnail: t },
     ], new Set(['window:11:0']));

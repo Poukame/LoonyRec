@@ -131,7 +131,7 @@ export function toDisplayInfos(displays: DisplayLike[]): DisplayInfo[] {
 
 interface SourceLike { id: string; name: string; thumbnail: { toDataURL(): string } }
 
-/** Sources `window` → fenêtres proposées, sans celles de my-loom ni celles sans xid/titre. */
+/** Sources `window` → fenêtres proposées, sans celles de LoonyRec ni celles sans xid/titre. */
 export function toWindowInfos(sources: SourceLike[], ownSourceIds: Set<string>): WindowInfo[] {
   const out: WindowInfo[] = [];
   for (const s of sources) {
@@ -179,7 +179,7 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   const win = new BrowserWindow({
     width: 460,
     height: 720,
-    title: 'my-loom',
+    title: 'LoonyRec',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

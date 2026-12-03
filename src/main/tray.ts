@@ -30,7 +30,7 @@ export function createRecordingTray(h: TrayHandlers): RecordingTray {
       if (!ui.controls) { hide(); return; }
       tray ??= new Tray(icon(ui.trayIcon));
       const label = state === 'paused' ? 'en pause' : state === 'blurEditing' ? 'Blur' : 'enregistrement';
-      tray.setToolTip(`my-loom — ${label} ${formatElapsed(elapsedMs)}`);
+      tray.setToolTip(`LoonyRec — ${label} ${formatElapsed(elapsedMs)}`);
       if (shown?.state === state) return; // menu et icône inchangés : seule la durée bouge
       shown = { state };
       tray.setImage(icon(ui.trayIcon));

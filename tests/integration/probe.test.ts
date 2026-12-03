@@ -8,7 +8,7 @@ import { probeMedia } from '../../src/main/system/ffprobe';
 
 let dir: string;
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'my-loom-probe-'));
+  dir = mkdtempSync(join(tmpdir(), 'LoonyRec-probe-'));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

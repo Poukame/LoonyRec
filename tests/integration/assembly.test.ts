@@ -14,7 +14,7 @@ import {
 
 let dir: string;
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'my-loom-assembly-'));
+  dir = mkdtempSync(join(tmpdir(), 'LoonyRec-assembly-'));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 

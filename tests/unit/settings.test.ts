@@ -70,14 +70,14 @@ describe('settings', () => {
     } finally { await chmod(ro, 0o755); }
   });
   test('outputBaseName', () => {
-    expect(outputBaseName(new Date(2026, 11, 2, 14, 30, 5))).toBe('my-loom_2026-12-02_14-30-05');
+    expect(outputBaseName(new Date(2026, 11, 2, 14, 30, 5))).toBe('LoonyRec_2026-12-02_14-30-05');
   });
   test('nextOutputBase adds suffix on collision', async () => {
     const date = new Date(2026, 11, 2, 14, 30, 5);
-    expect(await nextOutputBase('/d', date, async () => false)).toBe('/d/my-loom_2026-12-02_14-30-05');
-    const taken = new Set(['/d/my-loom_2026-12-02_14-30-05.mp4', '/d/my-loom_2026-12-02_14-30-05-2.mp4']);
-    expect(await nextOutputBase('/d', date, async p => taken.has(p))).toBe('/d/my-loom_2026-12-02_14-30-05-3');
-    expect(await nextOutputBase('/d', date, async p => p === '/d/my-loom_2026-12-02_14-30-05.mp4')).toBe('/d/my-loom_2026-12-02_14-30-05-2');
+    expect(await nextOutputBase('/d', date, async () => false)).toBe('/d/LoonyRec_2026-12-02_14-30-05');
+    const taken = new Set(['/d/LoonyRec_2026-12-02_14-30-05.mp4', '/d/LoonyRec_2026-12-02_14-30-05-2.mp4']);
+    expect(await nextOutputBase('/d', date, async p => taken.has(p))).toBe('/d/LoonyRec_2026-12-02_14-30-05-3');
+    expect(await nextOutputBase('/d', date, async p => p === '/d/LoonyRec_2026-12-02_14-30-05.mp4')).toBe('/d/LoonyRec_2026-12-02_14-30-05-2');
   });
   test('keyEventToAccelerator', () => {
     expect(keyEventToAccelerator(ev('r', { ctrlKey: true, shiftKey: true }))).toBe('CommandOrControl+Shift+R');

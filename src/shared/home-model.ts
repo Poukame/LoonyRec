@@ -1,6 +1,6 @@
 import type { CaptureMode, DisplayInfo, Rect, Settings, Shortcuts } from './types';
 
-/** Fenêtre proposée dans le mode Fenêtre (hors fenêtres de my-loom). */
+/** Fenêtre proposée dans le mode Fenêtre (hors fenêtres de LoonyRec). */
 export interface WindowInfo { xid: number; title: string; thumbnailDataUrl: string }
 
 /** Demande de démarrage envoyée par l'accueil ; le contrôleur (Task 12) la traduit en RecordingConfig. */

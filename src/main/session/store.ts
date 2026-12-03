@@ -23,7 +23,7 @@ export interface SessionJournal {
   encoder: CaptureEncoder;
   audio: { mic: string | null; system: string | null };
   hasWebcam: boolean;
-  /** Full path without extension, e.g. '/home/user/Desktop/my-loom_2026-12-02_14-30-05'. */
+  /** Full path without extension, e.g. '/home/user/Desktop/LoonyRec_2026-12-02_14-30-05'. */
   outputBase: string;
   segments: JournalSegment[];
 }

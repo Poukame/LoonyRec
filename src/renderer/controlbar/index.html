@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws:" />
-    <title>my-loom barre</title>
+    <title>LoonyRec barre</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
     <div id="bar" data-state="idle">
-      <span class="status"><span id="dot"></span><span id="time">00:00</span></span>
+      <span class="status" id="grip" title="Glisser pour déplacer"><span class="grip" aria-hidden="true"></span><span id="dot"></span><span id="time">00:00</span></span>
       <button id="pause" type="button" title="Pause"><span class="icon"></span><span class="text">Pause</span></button>
       <button id="blur" type="button" title="Blur"><span class="icon"></span><span class="text">Blur</span></button>
       <button id="stop" type="button" title="Arrêter"><span class="icon"></span><span class="text">Stop</span></button>

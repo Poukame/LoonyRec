@@ -29,7 +29,7 @@ describe('keepOpenUntilQuit', () => {
 });
 
 describe('isAllowedNavigation', () => {
-  const page = 'file:///opt/my-loom/out/renderer/home/index.html';
+  const page = 'file:///opt/LoonyRec/out/renderer/home/index.html';
   test('only the page itself (reload, hash change) is allowed', () => {
     expect(isAllowedNavigation(page, page)).toBe(true);
     expect(isAllowedNavigation(page, `${page}#x`)).toBe(true);
@@ -37,7 +37,7 @@ describe('isAllowedNavigation', () => {
   });
   test('a dropped file, another page or a web site is refused', () => {
     expect(isAllowedNavigation(page, 'file:///home/u/Desktop/secret.png')).toBe(false);
-    expect(isAllowedNavigation(page, 'file:///opt/my-loom/out/renderer/bubble/index.html')).toBe(false);
+    expect(isAllowedNavigation(page, 'file:///opt/LoonyRec/out/renderer/bubble/index.html')).toBe(false);
     expect(isAllowedNavigation(page, 'https://example.com/')).toBe(false);
     expect(isAllowedNavigation(page, 'not a url')).toBe(false);
     expect(isAllowedNavigation('', page)).toBe(false);

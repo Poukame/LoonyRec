@@ -1,4 +1,5 @@
 import { rmSync } from 'node:fs';
+import { migrateLegacyUserData } from './migrate';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, globalShortcut, Notification, screen, session } from 'electron';
@@ -90,6 +91,12 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission === 'media');
   });
+  try {
+    const migrated = migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'));
+    if (migrated.length) console.info(`[démarrage] données reprises de my-loom : ${migrated.join(', ')}`);
+  } catch (e) {
+    console.error('[démarrage] reprise des données de my-loom impossible :', e);
+  }
   const settingsService = createSettingsService(join(app.getPath('userData'), 'settings.json'), app.getPath('desktop'));
   const [encoder, settings, launchers] = await Promise.all([detectEncoder(), settingsService.get(), ffmpegLaunchers()]);
   console.info(`[démarrage] encodeur de capture : ${encoder}`);
@@ -130,6 +137,12 @@ app.whenReady().then(async () => {
     const ui = uiForState(s);
     // Arrêt pendant l'édition Blur : l'overlay rend la main (editBlur se résout).
     if (s === 'assembling' && blurEditing) overlay.hide();
+    // Fin d'enregistrement : les zones Blur (déjà figées dans le journal) sont effacées de l'écran
+    // et ne sont pas reprises pour l'enregistrement suivant.
+    if (s === 'assembling') {
+      controller.zones = [];
+      overlay.showFrames([]);
+    }
     // Arrêt pendant le compte à rebours : le 3-2-1 s'arrête et Échap est rendu (les cadres restent).
     if (prev === 'countdown' && s === 'idle') overlay.cancelActive();
     if (ui.controls && !barShown && capture.bar) {
@@ -152,7 +165,7 @@ app.whenReady().then(async () => {
 
   const onError = (message: string): void => {
     home.events.error(message);
-    if (home.window.isDestroyed() || !home.window.isVisible()) notify('my-loom', message);
+    if (home.window.isDestroyed() || !home.window.isVisible()) notify('LoonyRec', message);
   };
 
   const onDone = (r: { mainPath: string; webcamPath: string | null }): void => {
@@ -384,7 +397,7 @@ app.whenReady().then(async () => {
     e.preventDefault();
     home.window.hide();
     if (controller.state === 'assembling' || finalizing) {
-      notify('my-loom', 'L\'assemblage continue en arrière-plan : une notification s\'affichera à la fin.');
+      notify('LoonyRec', 'L\'assemblage continue en arrière-plan : une notification s\'affichera à la fin.');
     }
   });
   home.window.on('closed', () => app.quit());

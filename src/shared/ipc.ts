@@ -54,6 +54,8 @@ export const IPC = {
   controlbarView: 'controlbar:view',
   /** barre → main : BarButton cliqué. */
   controlbarAction: 'controlbar:action',
+  controlbarDragStart: 'controlbar:drag-start',
+  controlbarDragEnd: 'controlbar:drag-end',
 } as const;
 
 /** Requête main → renderer. */

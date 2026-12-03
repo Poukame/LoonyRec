@@ -57,7 +57,7 @@ function setup(over: Partial<ControllerDeps> = {}) {
   const deps: ControllerDeps = {
     store, encoder: 'libx264', display: ':0',
     validateOutputDir: vi.fn(async () => null),
-    nextOutputBase: vi.fn(async (dir: string) => `${dir}/my-loom_2026-12-02_10-00-00`),
+    nextOutputBase: vi.fn(async (dir: string) => `${dir}/LoonyRec_2026-12-02_10-00-00`),
     startCapture: vi.fn((args: string[]) => {
       const h = fakeHandle(args, clock + 5);
       handles.push(h);
@@ -119,7 +119,7 @@ describe('RecordingController', () => {
     expect(t.store.create).toHaveBeenCalledWith({
       mode: 'fullscreen', captureRect: cfg.captureRect, encoder: 'libx264',
       audio: { mic: 'mic', system: null }, hasWebcam: true,
-      outputBase: '/out/my-loom_2026-12-02_10-00-00',
+      outputBase: '/out/LoonyRec_2026-12-02_10-00-00',
     });
 
     await t.c.stop();

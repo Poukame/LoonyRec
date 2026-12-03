@@ -6,7 +6,7 @@ import { buildCaptureArgs } from '../../src/main/capture/args';
 import { startCapture } from '../../src/main/capture/process';
 import { probeMedia } from '../../src/main/system/ffprobe';
 
-const dir = mkdtempSync(join(tmpdir(), 'my-loom-capture-'));
+const dir = mkdtempSync(join(tmpdir(), 'LoonyRec-capture-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe.skipIf(!process.env.DISPLAY)('startCapture (x11grab réel)', () => {

@@ -130,6 +130,17 @@ export function dragBubble(
   return constrainBubble({ x: cursor.x - grab.x, y: cursor.y - grab.y, size }, bounds)
 }
 
+/** Position d'une fenêtre de taille `size` glissée : curseur − point de prise, contenue dans `bounds`. */
+export function dragRect(
+  cursor: { x: number; y: number },
+  grab: { x: number; y: number },
+  size: Size,
+  bounds: Rect
+): { x: number; y: number } {
+  const r = clampRectInside({ x: cursor.x - grab.x, y: cursor.y - grab.y, w: size.w, h: size.h }, bounds)
+  return { x: r.x, y: r.y }
+}
+
 // --- Overlay (zone, Blur, cadres) ------------------------------------------
 export interface Point { x: number; y: number }
 

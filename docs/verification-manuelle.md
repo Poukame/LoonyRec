@@ -1,4 +1,4 @@
-# my-loom — vérifications à faire sur la vraie machine
+# LoonyRec — vérifications à faire sur la vraie machine
 
 Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non plus pu tester avec de vrais clics souris (écran verrouillé), avec les deux écrans branchés, ou dans ton navigateur. Ces points restent donc à vérifier par toi. Commence par les **⭐**, ce sont ceux qui comptent pour la confidentialité et la synchro.
 
@@ -12,6 +12,7 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 3. ⭐ **Blur pendant l'enregistrement** (Ctrl+Maj+B). L'enregistrement se met en pause. Trace une zone sur un texte (une clé, un e-mail), puis reprends.
    - Le texte est illisible **dès la première image** qui suit.
    - Le cadre en pointillés n'est pas lisible.
+   - Au Stop, les cadres disparaissent de l'écran.
 4. **Zone sur l'écran du portable.** La bulle reste bloquée dans la zone, et la vidéo a la taille de la zone.
 5. **Fenêtre (un terminal).** La vidéo correspond au rectangle du terminal, et le terminal passe au premier plan.
 6. **Webcam seule.** Vidéo 1280×720 avec flou, sans fichier `_webcam`.
@@ -22,7 +23,7 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
    - Vérifie qu'aucun `ffmpeg` ne tourne encore après le kill : `pgrep -a ffmpeg` ne doit rien renvoyer.
 10. **Écran HDMI débranché, plein écran.** La barre est cachée. Tu pilotes avec les raccourcis et l'icône de notification. Essaie aussi l'option « barre discrète ».
 11. **`top` pendant un enregistrement plein écran avec Claude Code.** Claude Code doit rester fluide. Note la charge CPU (environ 1,6 cœur sur 8 mesuré avec la fausse caméra).
-12. **Vrais clics sur la barre** (Pause, Reprendre, Blur, Stop). Le focus doit rester sur l'appli filmée.
+12. **Vrais clics sur la barre** (Pause, Reprendre, Blur, Stop). Le focus doit rester sur l'appli filmée. La barre se déplace en la glissant par sa partie gauche et garde sa place à l'enregistrement suivant.
 13. **Notification « Vidéo prête »** avec le nom du fichier. « Ouvrir le dossier » fonctionne.
 14. **Raccourcis Ctrl+Maj+R / P / B.** Ils fonctionnent quand une autre appli a le focus. Ctrl+Maj+R relance aussi un enregistrement depuis la vue « Vidéo prête ».
 15. **Débrancher la caméra USB pendant un enregistrement.**
@@ -31,7 +32,7 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 
 ## Caméra et bulle
 
-16. Ton visage apparaît dans le rond. La qualité du flou d'arrière-plan te convient : toi net, le fond flou.
+16. Ton visage apparaît dans le rond. La qualité du flou d'arrière-plan te convient : toi net, le fond flou, sans halo ni contour sale autour de la tête et des épaules. Bouge la tête et la main : le contour doit suivre sans trop scintiller.
 
 ## Fenêtre de sélection et cadres
 
@@ -48,7 +49,7 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 22. « Changer… » ouvre le sélecteur de dossier, et le choix est conservé après un redémarrage.
 23. Saisie d'un raccourci avec de vraies touches, puis « Enregistrer » : le nouveau raccourci marche tout de suite.
 24. Un raccourci déjà pris par une autre appli affiche « Ce raccourci est déjà utilisé par une autre application ».
-25. Les vignettes des fenêtres sont correctes, et les fenêtres de my-loom (bulle, barre, sélection) n'y figurent pas.
+25. Les vignettes des fenêtres sont correctes, et les fenêtres de LoonyRec (bulle, barre, sélection) n'y figurent pas.
 
 ## Extension Blur (dans ton navigateur Chromium)
 
@@ -59,4 +60,4 @@ Compile l'extension avec `npm run build:ext`. Ouvre ensuite `chrome://extensions
 28. « Terminé » retire la barre et le cadre, mais les éléments restent floutés.
 29. Après un changement d'onglet aller-retour ou un scroll, le flou tient toujours.
 30. Après un rechargement, le flou revient. S'il ne revient pas, le stockage de session n'est pas accessible et le flou n'est gardé qu'en mémoire.
-31. ⭐ Enregistre 10 s avec my-loom : dans la vidéo, l'e-mail flouté est illisible.
+31. ⭐ Enregistre 10 s avec LoonyRec : dans la vidéo, l'e-mail flouté est illisible.

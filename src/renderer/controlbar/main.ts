@@ -14,6 +14,23 @@ bind(pause, 'pauseResume');
 bind(blur, 'blur');
 bind(stop, 'stop');
 
+// Déplacement : glisser par la zone de gauche (poignée, point, durée).
+const grip = document.getElementById('grip') as HTMLSpanElement;
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('dragging');
+  api.dragStart(e.clientX, e.clientY);
+});
+const endDrag = (): void => {
+  if (!grip.classList.contains('dragging')) return;
+  grip.classList.remove('dragging');
+  api.dragEnd();
+};
+grip.addEventListener('pointerup', endDrag);
+grip.addEventListener('pointercancel', endDrag);
+grip.addEventListener('lostpointercapture', endDrag);
+
 api.onView((v) => {
   const ui = uiForState(v.state);
   bar.dataset['state'] = v.state;

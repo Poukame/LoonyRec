@@ -157,7 +157,7 @@ export function createBubbleWindow(
     // (déplacement suivi par le main, molette et poignée vérifiés sous X11 avec muffin).
     skipTaskbar: true, hasShadow: false, focusable: false, show: false,
     backgroundColor: '#00000000',
-    title: 'my-loom bulle',
+    title: 'LoonyRec bulle',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

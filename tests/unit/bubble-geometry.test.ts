@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  BUBBLE_MAX_SIZE, BUBBLE_MIN_SIZE, constrainBubble, dragBubble, resizeBubble
+  BUBBLE_MAX_SIZE, BUBBLE_MIN_SIZE, constrainBubble, dragBubble, dragRect, resizeBubble
 } from '../../src/shared/geometry'
 
 const screen = { x: 0, y: 0, w: 1920, h: 1080 }
@@ -42,3 +42,13 @@ describe('bubble geometry', () => {
   test('constrainBubble shrinks a bubble to a zone smaller than it', () =>
     expect(constrainBubble({ x: 0, y: 0, size: 220 }, { x: 50, y: 60, w: 400, h: 100 })).toEqual({ x: 50, y: 60, size: 100 }))
 })
+
+describe('dragRect', () => {
+  const screen = { x: 0, y: 0, w: 1920, h: 1080 };
+  test('places the window at cursor minus grab offset', () =>
+    expect(dragRect({ x: 500, y: 400 }, { x: 20, y: 10 }, { w: 300, h: 48 }, screen)).toEqual({ x: 480, y: 390 }));
+  test('keeps the window inside the display', () =>
+    expect(dragRect({ x: 1910, y: 1075 }, { x: 5, y: 5 }, { w: 300, h: 48 }, screen)).toEqual({ x: 1620, y: 1032 }));
+  test('works on a display with a non-zero origin', () =>
+    expect(dragRect({ x: 1925, y: 3 }, { x: 10, y: 10 }, { w: 300, h: 48 }, { x: 1920, y: 0, w: 1920, h: 1080 })).toEqual({ x: 1920, y: 0 }));
+});

@@ -6,7 +6,7 @@ import { SessionStore, type SessionJournal } from '../../src/main/session/store'
 
 const init = {
   mode: 'fullscreen' as const, captureRect: null, encoder: 'libx264' as const,
-  audio: { mic: null, system: null }, hasWebcam: false, outputBase: '/tmp/out/my-loom_x',
+  audio: { mic: null, system: null }, hasWebcam: false, outputBase: '/tmp/out/LoonyRec_x',
 };
 const seg = { index: 0, captureFile: 'capture_0.mkv', captureSpawnEpochMs: 1, webcamFile: null, webcamStartEpochMs: null, zones: [] };
 
@@ -20,7 +20,7 @@ describe('SessionStore', () => {
     const j = await store.create(init);
     expect(j.version).toBe(1);
     expect(j.status).toBe('recording');
-    expect(j.id).toMatch(/^my-loom_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}.{4}$/);
+    expect(j.id).toMatch(/^LoonyRec_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}.{4}$/);
     const u = await store.update(j.id, (x) => { x.segments.push(seg); });
     expect(u.segments).toHaveLength(1);
     const disk = JSON.parse(await readFile(join(store.dir(j.id), 'journal.json'), 'utf8')) as SessionJournal;

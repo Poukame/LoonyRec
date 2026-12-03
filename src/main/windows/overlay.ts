@@ -323,7 +323,7 @@ export function createOverlayWindow(displays: DisplayInfo[], isQuitting: () => b
     maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true,
     hasShadow: false, focusable: true, show: false, enableLargerThanScreen: true,
     backgroundColor: '#00000000',
-    title: 'my-loom overlay',
+    title: 'LoonyRec overlay',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
