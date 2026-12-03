@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +20,8 @@ await build({
 });
 
 copyFileSync(join(root, 'manifest.json'), join(dist, 'manifest.json'));
+// Icônes : le même disque rouge que l'icône de l'application (resources/tray-rec.png).
+cpSync(join(root, 'icons'), join(dist, 'icons'), { recursive: true });
 
 // Garde-fou : Chromium refuse un script contenant de l'UTF-8 invalide ou des non-caractères Unicode
 // (U+FDD0–U+FDEF, U+xFFFE/U+xFFFF). charset: 'ascii' échappe chaînes et regex ; seuls des
