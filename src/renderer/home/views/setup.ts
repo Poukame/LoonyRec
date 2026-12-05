@@ -1,7 +1,8 @@
 import { el, nodes, slider, toggle } from '../dom';
 import {
-  canStart, defaultDisplayId, OVERLAY_BUSY, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
+  canStart, defaultDisplayId, overlayBusy, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
 } from '../../../shared/home-model';
+import { t, type MessageKey } from '../../../shared/i18n';
 import type { CaptureMode, DisplayInfo, RecState, Rect, Settings } from '../../../shared/types';
 import { recoveryBanner } from './recovery';
 
@@ -16,8 +17,8 @@ export interface SetupCtx {
 }
 export interface SetupView { showError(message: string): void; onState(s: RecState): void; triggerStart(): void }
 
-const MODES: Array<[CaptureMode, string]> = [
-  ['fullscreen', 'Plein écran'], ['window', 'Fenêtre'], ['webcam', 'Webcam seule'], ['zone', 'Zone'],
+const MODES: Array<[CaptureMode, MessageKey]> = [
+  ['fullscreen', 'mode.fullscreen'], ['window', 'mode.window'], ['webcam', 'mode.webcam'], ['zone', 'mode.zone'],
 ];
 
 interface Camera { deviceId: string; label: string }
@@ -37,7 +38,7 @@ async function listCameras(): Promise<Camera[]> {
       cams = await read();
     } catch { /* permission refusée : on garde les identifiants sans libellé */ }
   }
-  return cams.map((c, i) => ({ deviceId: c.deviceId, label: c.label || `Caméra ${i + 1}` }));
+  return cams.map((c, i) => ({ deviceId: c.deviceId, label: c.label || t('setup.cameraN', { n: i + 1 }) }));
 }
 
 function select(label: string, options: Array<[string, string]>, value: string, onChange: (v: string) => void): HTMLSelectElement {
@@ -51,7 +52,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
   const section = el('section', { class: 'view' });
   const errorBox = el('p', { class: 'banner error', role: 'alert', hidden: true });
   const recoveryBox = el('div', {});
-  const form = el('div', { class: 'form' }, el('p', { class: 'muted' }, 'Chargement…'));
+  const form = el('div', { class: 'form' }, el('p', { class: 'muted' }, t('common.loading')));
   section.append(errorBox, recoveryBox, form);
   root.append(section);
 
@@ -116,7 +117,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     void ctx.api.setBackgroundBlur(settings.last.backgroundBlur);
     void ctx.api.setBlurStrength(settings.last.blurStrength);
 
-    const strength = slider('Intensité du flou', settings.last.blurStrength, ['Léger', 'Fort'],
+    const strength = slider(t('setup.blurStrength'), settings.last.blurStrength, [t('setup.blurLight'), t('setup.blurStrong')],
       (v) => { void ctx.api.setBlurStrength(v); },
       (v) => update({ blurStrength: v }));
     strength.setEnabled(settings.last.backgroundBlur);
@@ -124,7 +125,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     const sub = el('div', { class: 'sub' });
     const blurBtn = el('button', { type: 'button', class: 'secondary blur' });
     const drawBlur = (): void => {
-      blurBtn.textContent = zoneCount === 0 ? 'Blur' : `Blur · ${zoneCount} zone${zoneCount > 1 ? 's' : ''}`;
+      blurBtn.textContent = zoneCount === 0 ? t('setup.blur') : t(zoneCount > 1 ? 'setup.blurZonesMany' : 'setup.blurZonesOne', { n: zoneCount });
     };
     drawBlur();
     blurBtn.addEventListener('click', () => {
@@ -137,7 +138,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       const vis = subPickers(settings.last.mode);
       sub.replaceChildren();
       if (vis.display) {
-        sub.append(select('Écran', displays.map((d): [string, string] => [String(d.id), `${d.label} (${d.bounds.w}×${d.bounds.h})`]),
+        sub.append(select(t('setup.display'), displays.map((d): [string, string] => [String(d.id), `${d.label} (${d.bounds.w}×${d.bounds.h})`]),
           String(settings.last.displayId), (v) => update({ displayId: Number(v) })));
       }
       if (vis.windows) {
@@ -150,13 +151,13 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         }
         sub.append(...nodes(
           windowsError ? el('p', { class: 'field-error', role: 'alert' }, windowsError) : null,
-          windows.length === 0 && !windowsError ? el('p', { class: 'muted' }, 'Aucune fenêtre trouvée.') : null,
+          windows.length === 0 && !windowsError ? el('p', { class: 'muted' }, t('setup.noWindows')) : null,
           grid,
-          el('button', { type: 'button', class: 'link', on: { click: () => void loadWindows() } }, 'Actualiser')));
+          el('button', { type: 'button', class: 'link', on: { click: () => void loadWindows() } }, t('setup.refresh'))));
       }
       if (vis.zone) {
-        const dims = el('span', { class: 'muted', 'data-testid': 'zone-dims' }, zone ? `${zone.w} × ${zone.h} px` : 'Aucune zone choisie');
-        const pick = el('button', { type: 'button', class: 'secondary' }, 'Choisir la zone');
+        const dims = el('span', { class: 'muted', 'data-testid': 'zone-dims' }, zone ? `${zone.w} × ${zone.h} px` : t('setup.noZone'));
+        const pick = el('button', { type: 'button', class: 'secondary' }, t('setup.pickZone'));
         pick.addEventListener('click', () => {
           pick.disabled = true;
           overlayTask(ctx.api.selectZone()).then((r) => { if (r) { zone = ctx.pick.zone = r; } drawSub(); refreshStart(); },
@@ -182,9 +183,9 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       refreshStart();
     }
 
-    const modeRow = el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Mode' });
+    const modeRow = el('div', { class: 'modes', role: 'radiogroup', 'aria-label': t('setup.mode') });
     const drawModes = (): void => {
-      modeRow.replaceChildren(...MODES.map(([m, text]) => el('button', {
+      modeRow.replaceChildren(...MODES.map(([m, key]) => el('button', {
         type: 'button', role: 'radio', 'aria-checked': String(settings.last.mode === m), class: 'mode', 'data-mode': m,
         on: {
           click: () => {
@@ -193,12 +194,12 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
             if (m === 'window') void loadWindows();
           },
         },
-      }, text)));
+      }, t(key))));
     };
     drawModes(); drawSub();
 
     const start = el('button', { type: 'button', class: 'primary start' },
-      'Démarrer', el('small', {}, shortcutLabel(settings.shortcuts.startStop)));
+      t('setup.start'), el('small', {}, shortcutLabel(settings.shortcuts.startStop)));
     refreshStart = (): void => {
       start.disabled = ctx.recState() !== 'idle' || overlayOpen > 0
         || !canStart(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId });
@@ -217,34 +218,34 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
 
     form.replaceChildren(
       el('div', { class: 'group' },
-        el('label', { class: 'field' }, el('span', {}, 'Caméra'),
-          select('Caméra', [['', 'Aucune caméra'], ...cameras.map((c): [string, string] => [c.deviceId, c.label])], cameraId ?? '', (v) => {
+        el('label', { class: 'field' }, el('span', {}, t('setup.camera')),
+          select(t('setup.camera'), [['', t('setup.noCamera')], ...cameras.map((c): [string, string] => [c.deviceId, c.label])], cameraId ?? '', (v) => {
             const id = v === '' ? null : v;
             update({ cameraId: id });
             void ctx.api.setCamera(id);
           })),
-        toggle('Flouter l\'arrière-plan', settings.last.backgroundBlur, (on) => {
+        toggle(t('setup.blurBackground'), settings.last.backgroundBlur, (on) => {
           update({ backgroundBlur: on });
           void ctx.api.setBackgroundBlur(on);
           strength.setEnabled(on);
         }),
         strength.row),
       el('div', { class: 'group' },
-        el('label', { class: 'field' }, el('span', {}, 'Micro'),
-          select('Micro', [['', 'Aucun micro'], ...mics.map((m): [string, string] => [m.name, m.isDefault ? `${m.label} (par défaut)` : m.label])], micName ?? '',
+        el('label', { class: 'field' }, el('span', {}, t('setup.mic')),
+          select(t('setup.mic'), [['', t('setup.noMic')], ...mics.map((m): [string, string] => [m.name, m.isDefault ? t('setup.micDefault', { label: m.label }) : m.label])], micName ?? '',
             (v) => update({ micName: v === '' ? null : v }))),
-        toggle('Son de l\'ordinateur', settings.last.systemAudio, (on) => update({ systemAudio: on }))),
-      el('div', { class: 'group' }, el('span', { class: 'label' }, 'Mode'), modeRow, sub),
+        toggle(t('setup.systemAudio'), settings.last.systemAudio, (on) => update({ systemAudio: on }))),
+      el('div', { class: 'group' }, el('span', { class: 'label' }, t('setup.mode')), modeRow, sub),
       el('div', { class: 'group' }, blurBtn),
       el('div', { class: 'footer' }, start,
-        el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, 'Réglages')));
+        el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, t('setup.settings'))));
     const windowsReady = settings.last.mode === 'window' ? loadWindows() : Promise.resolve();
 
     // Raccourci « démarrer » : mêmes choix que le bouton ; si un choix manque, on dit lequel au lieu de démarrer.
     triggerStart = (): void => {
       void windowsReady.then(() => {
         if (ctx.recState() !== 'idle') return;
-        if (overlayOpen > 0) { showError(OVERLAY_BUSY); return; }
+        if (overlayOpen > 0) { showError(overlayBusy()); return; }
         const blocker = shortcutStartBlocker(settings.last.mode, { windowXid, zone, cameraId: settings.last.cameraId, windowGone });
         if (blocker) showError(blocker);
         else if (!start.disabled) start.click();

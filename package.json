@@ -32,27 +32,26 @@
   "build": {
     "appId": "app.loonyrec",
     "productName": "LoonyRec",
-    "directories": {
-      "output": "dist",
-      "buildResources": "build"
-    },
     "files": [
       "out/**/*",
       "!out/**/*.map",
-      "resources/tray-*.png"
+      "resources/*.png"
     ],
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "AudioVideo",
-      "icon": "build/icon.png",
+      "icon": "resources/icon.png",
       "executableName": "loonyrec",
       "synopsis": "Enregistreur d'écran personnel",
       "syncDesktopName": true
     },
     "appImage": {
       "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "directories": {
+      "output": "dist"
     }
   },
   "desktopName": "LoonyRec.desktop"

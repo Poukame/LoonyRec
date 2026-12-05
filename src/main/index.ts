@@ -2,16 +2,17 @@ import { rmSync } from 'node:fs';
 import { migrateLegacyUserData } from './migrate';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, globalShortcut, Notification, screen, session } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, Notification, screen, session, type MenuItemConstructorOptions } from 'electron';
 import { fileName, refusedShortcutsMessage } from '../shared/home-model';
-import { IPC } from '../shared/ipc';
+import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
+import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type ControlInput } from '../shared/recording-ui';
 import type { DisplayInfo, Rect, RecState, Shortcuts } from '../shared/types';
 import { assembleJournal, outputPaths } from './assembly/session';
 import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
 import { RecordingController, type RecordingConfig } from './recording/controller';
-import { bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from './recording/start-request';
+import { alreadyBusy, bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from './recording/start-request';
 import { SessionStore } from './session/store';
 import { nextOutputBase, validateOutputDir } from './settings';
 import { createSettingsService, type SettingsService } from './settings-service';
@@ -76,14 +77,39 @@ function liveDisplays(): DisplayInfo[] {
   return toDisplayInfos(all);
 }
 
+/** Icône de l'appli (fenêtre d'accueil, « À propos »). */
+const APP_ICON = join(app.getAppPath(), 'resources', 'icon.png');
+
+/** Barre de menus : File (À propos, Quitter) ; en développement, View (recharger, outils de développement). */
+function buildAppMenu(): void {
+  const template: MenuItemConstructorOptions[] = [{
+    label: t('menu.file'),
+    submenu: [
+      { label: t('menu.about'), click: () => app.showAboutPanel() },
+      { type: 'separator' },
+      { role: 'quit', label: t('menu.quit'), accelerator: 'CommandOrControl+Q' },
+    ],
+  }];
+  if (!app.isPackaged) template.push({ label: t('menu.view'), submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }] });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  app.setAboutPanelOptions({
+    applicationName: 'LoonyRec',
+    applicationVersion: app.getVersion(),
+    copyright: `${t('about.description')}\n${t('about.versions', {
+      electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node,
+    })}`,
+    iconPath: APP_ICON,
+  });
+}
+
 function notify(title: string, body: string): void {
   if (Notification.isSupported()) new Notification({ title, body }).show();
 }
 
 /** Source PulseAudio du micro choisi, vérifiée dans la liste courante. */
 async function micSourceFor(name: string): Promise<string> {
-  const mics = await listMics().catch(() => { throw new Error('Impossible de lister les micros (pactl).'); });
-  if (!mics.some((m) => m.name === name)) throw new Error('Le micro choisi n\'est plus disponible.');
+  const mics = await listMics().catch(() => { throw new Error(t('start.micList')); });
+  if (!mics.some((m) => m.name === name)) throw new Error(t('start.micGone'));
   return name;
 }
 
@@ -99,6 +125,10 @@ app.whenReady().then(async () => {
   }
   const settingsService = createSettingsService(join(app.getPath('userData'), 'settings.json'), app.getPath('desktop'));
   const [encoder, settings, launchers] = await Promise.all([detectEncoder(), settingsService.get(), ffmpegLaunchers()]);
+  setLocale(settings.language);
+  buildAppMenu();
+  // Langue et version lues par le preload de chaque fenêtre avant son premier affichage.
+  ipcMain.on(IPC.appInfo, (e) => { e.returnValue = { locale: getLocale(), version: app.getVersion() } satisfies AppInfo; });
   console.info(`[démarrage] encodeur de capture : ${encoder}`);
   const store = new SessionStore(join(app.getPath('userData'), 'sessions'));
   // Sessions vides (arrêt juste après le compte à rebours) : rien à reprendre ; supprimées avant que
@@ -171,7 +201,7 @@ app.whenReady().then(async () => {
   const onDone = (r: { mainPath: string; webcamPath: string | null }): void => {
     home.events.done(r);
     showHome();
-    notify('Vidéo prête', fileName(r.mainPath));
+    notify(t('done.title'), fileName(r.mainPath));
   };
 
   /** Lit le journal (sérialisé avec les écritures) et assemble la session (ffmpeg suivi, tué à la fermeture). */
@@ -280,10 +310,10 @@ app.whenReady().then(async () => {
     const current = await settingsService.get();
     const micSource = req.micName ? await micSourceFor(req.micName) : null;
     const systemSource = req.systemAudio ? await systemAudioSource() : null;
-    if (req.systemAudio && !systemSource) throw new Error('Le son de l\'ordinateur est indisponible (pactl).');
+    if (req.systemAudio && !systemSource) throw new Error(t('start.systemAudio'));
     let windowRect: Rect | null = null;
     if (req.mode === 'window') {
-      windowRect = await getWindowRect(req.windowXid!).catch(() => { throw new Error('La fenêtre choisie n\'existe plus.'); });
+      windowRect = await getWindowRect(req.windowXid!).catch(() => { throw new Error(t('start.windowGoneShort')); });
     }
     const rect = captureRectFor(req, displays, windowRect);
     if (req.mode === 'window') {
@@ -334,7 +364,7 @@ app.whenReady().then(async () => {
   // --- Reprise d'une session interrompue -----------------------------------
   async function finalizeSession(id: string): Promise<void> {
     if (starting || finalizing || controller.state !== 'idle') {
-      home.events.error('Un enregistrement ou une finalisation est déjà en cours.');
+      home.events.error(alreadyBusy());
       return;
     }
     finalizing = id;
@@ -346,7 +376,7 @@ app.whenReady().then(async () => {
     } catch (e) {
       console.error('[reprise] assemblage échoué :', e);
       showHome(); // fermé pendant la finalisation : l'accueil (seule fenêtre hors enregistrement) revient avec l'erreur
-      onError(`La vidéo n'a pas pu être assemblée : ${errMsg(e)}. Les fichiers bruts sont conservés.`);
+      onError(t('error.assembly', { detail: errMsg(e) }));
     } finally {
       finalizing = null;
       home.events.state('idle');
@@ -372,13 +402,26 @@ app.whenReady().then(async () => {
     ...settingsService,
     async transact(fn) {
       const result = await settingsService.transact(fn);
-      const refused = shortcuts.sync((await settingsService.get()).shortcuts);
+      const saved = await settingsService.get();
+      if (saved.language !== getLocale()) applyLocale(saved.language);
+      const refused = shortcuts.sync(saved.shortcuts);
       if (refused.length > 0) home.events.error(refusedShortcutsMessage(refused));
       return result;
     },
   };
 
+  /** Langue changée dans les réglages : menus, icône de notification et toutes les fenêtres suivent. */
+  function applyLocale(locale: Locale): void {
+    setLocale(locale);
+    buildAppMenu();
+    tray.refreshLabels();
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.webContents.send(IPC.localeChanged, locale);
+    }
+  }
+
   const home = createHomeWindow({
+    icon: APP_ICON,
     settings: homeSettings, bubble, overlay, store,
     zones: { get: () => controller.zones, set: (z) => { controller.zones = z.map((r) => ({ ...r })); } },
     checkShortcuts: refusedShortcuts,
@@ -397,7 +440,7 @@ app.whenReady().then(async () => {
     e.preventDefault();
     home.window.hide();
     if (controller.state === 'assembling' || finalizing) {
-      notify('LoonyRec', 'L\'assemblage continue en arrière-plan : une notification s\'affichera à la fin.');
+      notify('LoonyRec', t('notify.assemblyBackground'));
     }
   });
   home.window.on('closed', () => app.quit());

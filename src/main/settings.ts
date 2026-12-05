@@ -2,9 +2,11 @@ import { readFile, writeFile, rename, stat, access, constants } from 'node:fs/pr
 import { join } from 'node:path';
 import type { Settings } from '../shared/types';
 import { BLUR_STRENGTH_DEFAULT, isBlurStrength } from '../shared/blur';
+import { DEFAULT_LOCALE, isLocale, t } from '../shared/i18n';
 
 export function defaultSettings(desktopDir: string): Settings {
   return {
+    language: DEFAULT_LOCALE,
     outputDir: desktopDir,
     shortcuts: { startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B' },
     singleScreenBar: 'hidden',
@@ -45,6 +47,7 @@ export async function loadSettings(file: string, desktopDir: string): Promise<Se
     const s = deepMerge(defaults, JSON.parse(await readFile(file, 'utf8')));
     if (!MODES.includes(s.last.mode)) s.last.mode = defaults.last.mode;
     if (!BARS.includes(s.singleScreenBar)) s.singleScreenBar = defaults.singleScreenBar;
+    if (!isLocale(s.language)) s.language = defaults.language;
     if (!isBlurStrength(s.last.blurStrength)) s.last.blurStrength = defaults.last.blurStrength;
     return s;
   } catch {
@@ -62,12 +65,12 @@ export async function validateOutputDir(dir: string): Promise<string | null> {
   try {
     if (!(await stat(dir)).isDirectory()) throw new Error('not a directory');
   } catch {
-    return `Le dossier de sortie est introuvable : ${dir}`;
+    return t('error.outputDirMissing', { dir });
   }
   try {
     await access(dir, constants.W_OK);
   } catch {
-    return `Impossible d'écrire dans le dossier de sortie : ${dir}`;
+    return t('error.outputDirReadOnly', { dir });
   }
   return null;
 }

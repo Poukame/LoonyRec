@@ -1,74 +1,82 @@
 # LoonyRec
 
-Enregistreur d'écran personnel pour Linux/X11, à la Loom : plein écran, fenêtre ou zone, bulle webcam avec flou d'arrière-plan (intensité réglable par un curseur sous « Flouter l'arrière-plan »), micro et son système, zones de flou (Blur) et sortie MP4. Tout reste en local, sans compte ni cloud.
+A personal Loom-style screen recorder for Linux/X11. It records full screen, a window or an area, with a webcam bubble that can blur its background (strength set with a slider under "Blur background"), the microphone and system audio, and blurred areas (Blur). Output is MP4. Everything stays on your machine: no account, no cloud.
 
-## Prérequis
+## Requirements
 
-- Linux avec X11 (testé sur Linux Mint 22 Cinnamon)
+- Linux with X11 (tested on Linux Mint 22 Cinnamon)
 - `ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`
-  - `setpriv` (paquet util-linux) lie les ffmpeg à l'application : si elle plante, la capture s'arrête et l'assemblage en cours est tué. Sans lui, l'application fonctionne mais un ffmpeg pourrait survivre à un plantage (avertissement dans le journal).
-- Node.js et npm
+  - `setpriv` (util-linux package) ties the ffmpeg processes to the app: if the app crashes, capture stops and any running assembly is killed. Without it the app still works, but an ffmpeg process could outlive a crash (a warning is logged).
+- Node.js and npm
 
 ## Installation
 
 ```sh
 npm install
-# Si le binaire d'Electron n'a pas été téléchargé :
+# If the Electron binary was not downloaded:
 node node_modules/electron/install.js
 ```
 
-## Lancement
+## Running
 
-- `npm run dev` : mode développement.
-- `npm start` : lance l'application construite (`npm run build` d'abord).
-- `scripts/install-desktop-entry.sh` : construit l'application et installe le lanceur « LoonyRec » dans le menu des applications (`~/.local/share/applications/LoonyRec.desktop`). Le script peut être relancé sans risque. Le lanceur retient le dossier de la version de Node.js utilisée : **relancer le script après un changement de version de Node** (nvm, mise à jour), sinon le lanceur ne démarre plus.
-- `npm run dist:appimage` : produit `dist/LoonyRec-<version>-x86_64.AppImage`, un fichier unique qui se lance sans Node.js ni dossier de code (`chmod +x` puis double-clic, ou `./LoonyRec-…AppImage`). Les outils système listés dans les prérequis (`ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`) restent nécessaires. Il faut aussi `libfuse2` (paquet `libfuse2t64` sur Mint 22 / Ubuntu 24.04) ; sans lui, lancer avec `--appimage-extract-and-run`. Réglages et sessions sont les mêmes qu'en développement (`~/.config/LoonyRec/`).
-- **Écrans** : la disposition des écrans est lue au démarrage. Après avoir branché ou débranché un écran, **redémarrer l'application**.
+- `npm run dev`: development mode.
+- `npm start`: runs the built app (run `npm run build` first).
+- `scripts/install-desktop-entry.sh`: builds the app and installs a "LoonyRec" launcher in the applications menu (`~/.local/share/applications/LoonyRec.desktop`). Safe to run again. The launcher remembers the folder of the Node.js version in use: **run the script again after changing Node versions** (nvm, upgrade), otherwise the launcher no longer starts.
+- `npm run dist:appimage`: builds `dist/LoonyRec-<version>-x86_64.AppImage`, a single file that runs without Node.js or the source folder (`chmod +x`, then double-click it or run `./LoonyRec-…AppImage`). The system tools listed under Requirements (`ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`) are still needed. It also needs `libfuse2` (package `libfuse2t64` on Mint 22 / Ubuntu 24.04); without it, run it with `--appimage-extract-and-run`. Settings and sessions are shared with the development version (`~/.config/LoonyRec/`).
+- **Screens**: the screen layout is read at startup. After plugging in or unplugging a screen, **restart the app**.
 
-## Raccourcis par défaut
+## Language, menu and version
 
-Modifiables dans les réglages. Un raccourci doit comporter Ctrl, Alt ou Super (Maj seule ne suffit pas, elle gênerait la frappe), sauf les touches F1 à F24. Pendant la saisie d'un raccourci dans les réglages, les raccourcis de l'application sont suspendus.
+- **Language**: English (en_US) by default; French (fr_FR) and Spanish (es_ES) can be picked in Settings → Language. The change applies as soon as the settings are saved, without restarting. All texts live in `src/shared/i18n.ts` (a test checks that the three languages have the same keys).
+- **Menu**: File only (About LoonyRec, Quit `Ctrl+Q`). In development (`npm run dev`), a View menu adds reload and developer tools.
+- **Version**: File → About (versions of LoonyRec, Electron, Chromium and Node.js), and at the bottom of Settings.
 
-| Action | Raccourci |
+## Default shortcuts
+
+Can be changed in Settings. A shortcut must include Ctrl, Alt or Super (Shift alone is not enough, it would get in the way of typing), except for keys F1 to F24. While a shortcut is being entered in Settings, the app's shortcuts are suspended.
+
+| Action | Shortcut |
 | --- | --- |
-| Démarrer / arrêter | `CommandOrControl+Shift+R` |
-| Pause / reprendre | `CommandOrControl+Shift+P` |
+| Start / stop | `CommandOrControl+Shift+R` |
+| Pause / resume | `CommandOrControl+Shift+P` |
 | Blur | `CommandOrControl+Shift+B` |
 
-## Pendant l'enregistrement
+## While recording
 
-- **Barre de commandes** (Pause/Reprendre, Blur, Stop) : placée hors de la zone filmée (sur un autre écran, ou à côté de la zone sur le même écran), elle n'apparaît pas dans la vidéo. Elle se déplace en la glissant par sa partie gauche (poignée, point rouge, durée) ; la position choisie est reprise aux enregistrements suivants jusqu'à la fermeture de l'appli. Attention : si vous la glissez dans la zone filmée, elle sera dans la vidéo.
-- **Pas de place hors de la zone filmée** (plein écran avec un seul écran, par exemple) : selon le réglage « Quand la barre ne peut pas aller sur un autre écran » :
-  - « Cacher la barre » (par défaut) : pas de barre ; utiliser les raccourcis ou le menu de l'icône LoonyRec de la zone de notification (Pause/Reprendre, Blur, Arrêter) ;
-  - « Barre discrète » : une petite barre d'icônes dans le coin bas-droit de la zone filmée. Elle **apparaît dans la vidéo**.
-- L'icône de la zone de notification est présente pendant tout l'enregistrement, quelle que soit la barre.
+- **Control bar** (Pause/Resume, Blur, Stop): it is placed outside the recorded area (on another screen, or next to the area on the same screen), so it does not appear in the video. Drag it by its left part (handle, red dot, duration) to move it; the chosen position is reused for the next recordings until the app is closed. Careful: if you drag it into the recorded area, it will be in the video.
+- **No room outside the recorded area** (full screen with a single screen, for example): it depends on the "When the bar cannot go on another screen" setting:
+  - "Hide the bar" (default): no bar; use the shortcuts or the menu of the LoonyRec icon in the notification area (Pause/Resume, Blur, Stop);
+  - "Compact bar": a small icon bar in the bottom-right corner of the recorded area. It **appears in the video**.
+- The notification area icon is there for the whole recording, whatever the bar setting.
 
-## Fichiers
+## Files
 
-- Les vidéos finales vont dans le dossier de sortie, par défaut `~/Desktop`, modifiable dans les réglages. Noms : `LoonyRec_AAAA-MM-JJ_HH-MM-SS.mp4` (et `..._webcam.mp4` pour la webcam).
-- Les fichiers bruts de session sont écrits au fil de l'eau dans `~/.config/LoonyRec/sessions/<id>/` (dossier lisible par vous seul). Au premier lancement sous le nom LoonyRec, les réglages et les sessions inachevées de l'ancien dossier `~/.config/my-loom/` sont repris automatiquement. **Ils ne sont pas floutés** : les zones Blur ne sont appliquées qu'à l'assemblage. Ils sont supprimés après l'écriture réussie des MP4 finaux ; en cas d'échec ils sont conservés (à finaliser ou supprimer depuis l'accueil).
-- Reprise après plantage : si l'application s'arrête en cours d'enregistrement, les fichiers bruts restent en place et la session peut être récupérée depuis l'accueil. Une session sans aucun segment (arrêt juste après le compte à rebours) est supprimée au démarrage.
-- Assemblage : avec l'encodeur matériel (VAAPI) en échec, l'assemblage est relancé automatiquement en encodage logiciel (libx264).
+- Final videos go to the output folder, `~/Desktop` by default, which can be changed in Settings. Names: `LoonyRec_YYYY-MM-DD_HH-MM-SS.mp4` (and `..._webcam.mp4` for the webcam).
+- Raw session files are written as recording goes in `~/.config/LoonyRec/sessions/<id>/` (a folder only you can read). On the first launch under the LoonyRec name, settings and unfinished sessions from the old `~/.config/my-loom/` folder are picked up automatically. **Raw files are not blurred**: Blur areas are only applied during assembly. They are deleted once the final MP4 files are written; if assembly fails they are kept (finalize or delete them from the home window).
+- Crash recovery: if the app stops during a recording, the raw files stay in place and the session can be recovered from the home window. A session with no segment at all (stopped right after the countdown) is deleted at startup.
+- Assembly: if the hardware encoder (VAAPI) fails, assembly is automatically retried with software encoding (libx264).
 
 ## Blur
 
-Deux modes :
+Two modes:
 
-- **Zones d'écran** : des rectangles dont le contenu est pixellisé puis flouté (blocs proportionnels à la taille de la zone). Leurs cadres en pointillés restent visibles à l'écran pendant l'enregistrement ; ils sont filmés mais, étant dans la zone, n'apparaissent dans la vidéo que comme une trace floue illisible. Blur met l'enregistrement en pause pour modifier les zones, de sorte qu'aucune image non floutée ne sorte. Démarrer est impossible tant qu'une sélection de zone ou une édition Blur est ouverte. À l'arrêt de l'enregistrement, les zones disparaissent de l'écran et ne sont pas reprises pour l'enregistrement suivant.
-- **Extension Chromium « LoonyRec Blur »** : floute des éléments de page (voir la section suivante).
+- **Screen areas**: rectangles whose content is pixelated then blurred (block size proportional to the area). Their dotted frames stay visible on screen during the recording; they are filmed but, being inside the area, only show up in the video as an unreadable blurred trace. Blur pauses the recording while the areas are edited, so no unblurred frame gets out. Starting is not possible while an area selection or a Blur edit is open. When the recording stops, the areas disappear from the screen and are not reused for the next recording.
+- **"LoonyRec Blur" Chromium extension**: blurs page elements (see the next section).
 
-## Extension Blur
+## Blur extension
 
-1. `npm run build:ext` produit `extension/dist/`.
-2. Dans Chromium : `chrome://extensions`, activer le mode développeur, « Charger l'extension non empaquetée », choisir `extension/dist`.
-3. `Alt+Shift+B` (ou clic sur l'icône) ouvre la barre : cliquer un élément le floute, le recliquer retire le flou, « Effacer » retire tout, « Terminé » (ou Échap) ferme la barre en gardant les flous. Les flous sont mémorisés par page pour la session du navigateur.
+The extension's interface is in French.
 
-Le flou est appliqué par une feuille de style injectée dès le début du chargement de la page : un élément re-rendu par la page est flouté dès son affichage.
+1. `npm run build:ext` builds `extension/dist/`.
+2. In Chromium: open `chrome://extensions`, turn on developer mode, click "Load unpacked" and pick `extension/dist`.
+3. `Alt+Shift+B` (or a click on the icon) opens the toolbar: clicking an element blurs it, clicking it again removes the blur, "Effacer" (Clear) removes everything, "Terminé" (Done) or Esc closes the toolbar and keeps the blurs. Blurs are remembered per page for the browser session.
 
-Limites : les sites dessinés dans un `<canvas>` ne sont pas floutables élément par élément, et le contenu à l'intérieur d'un shadow DOM n'est pas géré. En mode sélection, les clics sont interceptés en phase de capture sur `window` ; un écouteur que la page aurait enregistré avant sur `window` en capture ne peut pas être entièrement bloqué.
+The blur is applied through a style sheet injected as soon as the page starts loading: an element that the page renders again is blurred as soon as it appears.
 
-## Développement
+Limitations: sites drawn in a `<canvas>` cannot be blurred element by element, and content inside a shadow DOM is not handled. In selection mode, clicks are intercepted in the capture phase on `window`; a capture listener that the page registered on `window` earlier cannot be fully blocked.
 
-- `MYLOOM_FAKE_MEDIA=1` : caméra et micro factices (développement uniquement).
-- `npm test` : tests unitaires et d'intégration (vitest).
-- `npm run typecheck` : vérification TypeScript.
+## Development
+
+- `MYLOOM_FAKE_MEDIA=1`: fake camera and microphone (development only).
+- `npm test`: unit and integration tests (vitest).
+- `npm run typecheck`: TypeScript checks.

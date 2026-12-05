@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws:" />
@@ -10,9 +10,9 @@
     <div id="layer"></div>
     <div id="draft"><span id="dims"></span></div>
     <div id="banner">
-      <span>Tracez les zones à flouter</span>
-      <button id="clear" type="button">Tout effacer</button>
-      <button id="done" type="button">Terminé</button>
+      <span data-i18n="overlay.banner"></span>
+      <button id="clear" type="button" data-i18n="overlay.clear"></button>
+      <button id="done" type="button" data-i18n="overlay.done"></button>
     </div>
     <div id="digit"></div>
     <script type="module" src="./main.ts"></script>

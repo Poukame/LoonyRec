@@ -23,6 +23,15 @@ describe('settings', () => {
     expect(s.singleScreenBar).toBe('hidden');
     expect(s.last.bubble.size).toBe(220);
     expect(s.last.mode).toBe('fullscreen');
+    expect(s.language).toBe('en_US');
+  });
+  test('langue : gardée si connue, en_US sinon (fichier ancien ou valeur inconnue)', async () => {
+    const d = await tmp();
+    for (const [c, want] of [['{"language":"es_ES"}', 'es_ES'], ['{"language":"de_DE"}', 'en_US'], ['{"language":3}', 'en_US'], ['{}', 'en_US']]) {
+      const f = join(d, 'l.json');
+      await writeFile(f, c);
+      expect((await loadSettings(f, '/d')).language, c).toBe(want);
+    }
   });
   test('load merges partial file with defaults', async () => {
     const f = join(await tmp(), 's.json');

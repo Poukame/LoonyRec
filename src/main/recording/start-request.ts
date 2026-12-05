@@ -1,4 +1,5 @@
-import { defaultDisplayId, OVERLAY_BUSY, type StartRequest } from '../../shared/home-model';
+import { defaultDisplayId, overlayBusy, type StartRequest } from '../../shared/home-model';
+import { t } from '../../shared/i18n';
 import { evenRect, intersect, isDrawableZone, unionRect } from '../../shared/geometry';
 import type { CaptureMode, DisplayInfo, Rect, RecState } from '../../shared/types';
 
@@ -10,12 +11,12 @@ const fail = (what: string): never => { throw new Error(what); };
 
 function optString(v: unknown, what: string): string | null {
   if (v === null || v === undefined) return null;
-  if (typeof v !== 'string' || v.length === 0 || v.length > MAX_ID_LENGTH) return fail(`Demande invalide : ${what}.`);
+  if (typeof v !== 'string' || v.length === 0 || v.length > MAX_ID_LENGTH) return fail(t('start.invalidField', { what }));
   return v;
 }
 
 function bool(v: unknown, what: string): boolean {
-  if (typeof v !== 'boolean') return fail(`Demande invalide : ${what}.`);
+  if (typeof v !== 'boolean') return fail(t('start.invalidField', { what }));
   return v;
 }
 
@@ -35,32 +36,32 @@ const within = (r: Rect, outer: Rect): boolean =>
  * Lève une Error au message affichable en cas de demande invalide.
  */
 export function parseStartRequest(raw: unknown, displays: DisplayInfo[]): StartRequest {
-  if (!isObj(raw)) return fail('Demande invalide.');
+  if (!isObj(raw)) return fail(t('start.invalid'));
   const mode = raw['mode'] as CaptureMode;
-  if (!MODES.includes(mode)) return fail('Demande invalide : mode.');
-  const cameraId = optString(raw['cameraId'], 'caméra');
-  const micName = optString(raw['micName'], 'micro');
-  const systemAudio = bool(raw['systemAudio'], 'son de l\'ordinateur');
-  const backgroundBlur = bool(raw['backgroundBlur'], 'flou d\'arrière-plan');
+  if (!MODES.includes(mode)) return fail(t('start.invalidField', { what: 'mode' }));
+  const cameraId = optString(raw['cameraId'], 'cameraId');
+  const micName = optString(raw['micName'], 'micName');
+  const systemAudio = bool(raw['systemAudio'], 'systemAudio');
+  const backgroundBlur = bool(raw['backgroundBlur'], 'backgroundBlur');
   const req: StartRequest = { mode, displayId: null, windowXid: null, zone: null, cameraId, micName, systemAudio, backgroundBlur };
 
   if (mode === 'fullscreen') {
     const id = raw['displayId'];
-    if (id !== null && id !== undefined && (typeof id !== 'number' || !Number.isFinite(id))) return fail('Demande invalide : écran.');
-    if (typeof id === 'number' && !displays.some((d) => d.id === id)) return fail('L\'écran choisi n\'est plus disponible.');
+    if (id !== null && id !== undefined && (typeof id !== 'number' || !Number.isFinite(id))) return fail(t('start.invalidField', { what: 'displayId' }));
+    if (typeof id === 'number' && !displays.some((d) => d.id === id)) return fail(t('start.displayGone'));
     req.displayId = typeof id === 'number' ? id : defaultDisplayId(displays, null);
-    if (req.displayId === null) return fail('Aucun écran disponible.');
+    if (req.displayId === null) return fail(t('start.noDisplay'));
   } else if (mode === 'window') {
     const xid = raw['windowXid'];
-    if (typeof xid !== 'number' || !Number.isSafeInteger(xid) || xid <= 0) return fail('Choisissez une fenêtre à enregistrer.');
+    if (typeof xid !== 'number' || !Number.isSafeInteger(xid) || xid <= 0) return fail(t('start.pickWindow'));
     req.windowXid = xid;
   } else if (mode === 'zone') {
     const zone = intRect(raw['zone']);
-    if (!zone || !isDrawableZone(zone)) return fail('Choisissez une zone à enregistrer.');
-    if (displays.length === 0 || !within(zone, unionRect(displays.map((d) => d.bounds)))) return fail('La zone choisie sort des écrans.');
+    if (!zone || !isDrawableZone(zone)) return fail(t('start.pickZone'));
+    if (displays.length === 0 || !within(zone, unionRect(displays.map((d) => d.bounds)))) return fail(t('start.zoneOutside'));
     req.zone = zone;
   } else if (cameraId === null) {
-    return fail('Choisissez une caméra pour le mode Webcam seule.');
+    return fail(t('start.pickCamera'));
   }
   return req;
 }
@@ -75,7 +76,7 @@ export function captureRectFor(req: StartRequest, displays: DisplayInfo[], windo
   if (req.mode === 'zone') return evenRect(req.zone!);
   if (req.mode === 'fullscreen') {
     const d = displays.find((x) => x.id === req.displayId);
-    if (!d) return fail('L\'écran choisi n\'est plus disponible.');
+    if (!d) return fail(t('start.displayGone'));
     return evenRect(d.bounds);
   }
   let best: Rect | null = null;
@@ -84,7 +85,7 @@ export function captureRectFor(req: StartRequest, displays: DisplayInfo[], windo
     if (part && (!best || part.w * part.h > best.w * best.h)) best = part;
   }
   const rect = best && evenRect(best);
-  if (!rect || !isDrawableZone(rect)) return fail('La fenêtre choisie n\'est pas visible à l\'écran.');
+  if (!rect || !isDrawableZone(rect)) return fail(t('start.windowHidden'));
   return rect;
 }
 
@@ -93,14 +94,14 @@ export function bubbleConstraintFor(mode: CaptureMode, captureRect: Rect | null)
   return mode === 'webcam' ? null : captureRect;
 }
 
-export const ALREADY_BUSY = 'Un enregistrement ou une finalisation est déjà en cours.';
+export const alreadyBusy = (): string => t('start.alreadyBusy');
 
 /**
  * Raison de refuser un démarrage (bouton ou raccourci), ou null. Une sélection de zone ou une édition Blur
  * ouverte ne doit pas être préemptée : ses zones seraient perdues et l'enregistrement partirait sans elles.
  */
 export function startRefusal(s: { starting: boolean; finalizing: boolean; state: RecState; overlayInteractive: boolean }): string | null {
-  if (s.starting || s.finalizing || s.state !== 'idle') return ALREADY_BUSY;
-  if (s.overlayInteractive) return OVERLAY_BUSY;
+  if (s.starting || s.finalizing || s.state !== 'idle') return alreadyBusy();
+  if (s.overlayInteractive) return overlayBusy();
   return null;
 }

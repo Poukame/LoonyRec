@@ -3,7 +3,8 @@ import { stat } from 'node:fs/promises';
 import { BrowserWindow, desktopCapturer, dialog, screen, shell } from 'electron';
 import { IPC } from '../../shared/ipc';
 import { clampBlurStrength } from '../../shared/blur';
-import { SHORTCUT_TAKEN, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
+import { t } from '../../shared/i18n';
+import { shortcutTaken, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
 import { findDuplicateShortcuts, validateOutputDir } from '../settings';
@@ -39,6 +40,8 @@ export interface HomeDeps {
   finalizeSession(id: string): Promise<void>;
   /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
   captureShortcuts(on: boolean): void;
+  /** Icône de la fenêtre (barre des tâches). */
+  icon?: string;
   system?: HomeSystem;
 }
 
@@ -55,7 +58,7 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
       if (!applied.ok) return fail(applied.error);
       const next = applied.settings;
       const dups = findDuplicateShortcuts(next.shortcuts);
-      if (dups.length > 0) return fail('Deux actions ont le même raccourci.', dups);
+      if (dups.length > 0) return fail(t('shortcut.sameTwice'), dups);
       if (next.outputDir !== cur.outputDir) {
         const dirError = await validateOutputDir(next.outputDir);
         if (dirError) return fail(dirError);
@@ -63,7 +66,7 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
       const changed = (Object.keys(next.shortcuts) as Array<keyof Shortcuts>).filter((k) => next.shortcuts[k] !== cur.shortcuts[k]);
       if (changed.length > 0) {
         const refused = deps.checkShortcuts(next.shortcuts, changed);
-        if (refused.length > 0) return fail(SHORTCUT_TAKEN, refused);
+        if (refused.length > 0) return fail(shortcutTaken(), refused);
       }
       return { next, result: { ok: true } };
     }),
@@ -116,7 +119,7 @@ async function unfinished(deps: HomeDeps): Promise<SessionJournal[]> {
 
 async function knownId(deps: HomeDeps, id: string): Promise<string> {
   const found = (await unfinished(deps)).find((j) => j.id === id);
-  if (!found) throw new Error(`Session inconnue : ${String(id)}`);
+  if (!found) throw new Error(t('error.unknownSession', { id: String(id) }));
   return found.id;
 }
 
@@ -127,7 +130,7 @@ export function toDisplayInfos(displays: DisplayLike[]): DisplayInfo[] {
     id: d.id,
     bounds: { x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height },
     internal: d.internal === true,
-    label: d.label || `Écran ${i + 1}`,
+    label: d.label || t('display.n', { n: i + 1 }),
   }));
 }
 
@@ -154,13 +157,13 @@ function electronSystem(): HomeSystem {
       return toWindowInfos(sources, own);
     },
     async pickDirectory(current) {
-      const r = await dialog.showOpenDialog({ title: 'Dossier de sortie', defaultPath: current, properties: ['openDirectory', 'createDirectory'] });
+      const r = await dialog.showOpenDialog({ title: t('settings.outputDir'), defaultPath: current, properties: ['openDirectory', 'createDirectory'] });
       return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0];
     },
     async openFolder(path) {
-      if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('Chemin invalide');
+      if (typeof path !== 'string' || !path.startsWith('/')) throw new Error(t('error.invalidPath'));
       const isDir = await stat(path).then((s) => s.isDirectory(), () => null);
-      if (isDir === null) throw new Error(`Introuvable : ${path}`);
+      if (isDir === null) throw new Error(t('error.notFound', { path }));
       if (isDir) await shell.openPath(path);
       else shell.showItemInFolder(path);
     },
@@ -182,6 +185,7 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
     width: 460,
     height: 720,
     title: 'LoonyRec',
+    icon: deps.icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

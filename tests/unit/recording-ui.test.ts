@@ -61,17 +61,17 @@ describe('discreetBarPosition', () => {
 
 describe('uiForState', () => {
   test.each<[RecState, boolean, boolean, string]>([
-    ['idle', true, false, 'Pause'],
-    ['countdown', false, false, 'Pause'],
-    ['recording', false, true, 'Pause'],
-    ['paused', false, true, 'Reprendre'],
-    ['blurEditing', false, true, 'Reprendre'],
-    ['assembling', true, false, 'Pause'],
-  ])('%s → accueil %s, barre/tray %s, libellé %s', (s, home, controls, label) => {
+    ['idle', true, false, 'pause'],
+    ['countdown', false, false, 'pause'],
+    ['recording', false, true, 'pause'],
+    ['paused', false, true, 'resume'],
+    ['blurEditing', false, true, 'resume'],
+    ['assembling', true, false, 'pause'],
+  ])('%s → accueil %s, barre/tray %s, bouton %s', (s, home, controls, action) => {
     const ui = uiForState(s);
     expect(ui.homeVisible).toBe(home);
     expect(ui.controls).toBe(controls);
-    expect(ui.pauseLabel).toBe(label);
+    expect(ui.pauseAction).toBe(action);
   });
 
   test('icône rouge seulement pendant l\'enregistrement', () => {

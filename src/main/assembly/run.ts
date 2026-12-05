@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { t } from '../../shared/i18n';
 
 const STDERR_KEEP = 4096;
 const STDERR_LINES = 10;
@@ -46,7 +47,7 @@ export function runAssembly(
     proc.on('error', (e) => {
       if (settled) return;
       settled = true;
-      reject(new Error(e.name === 'AbortError' ? 'assemblage interrompu' : `ffmpeg n'a pas pu démarrer : ${e.message}`));
+      reject(new Error(e.name === 'AbortError' ? t('error.assemblyAborted') : t('error.ffmpegStart', { detail: e.message })));
     });
     proc.on('close', (code) => {
       if (settled) return;
@@ -56,7 +57,7 @@ export function runAssembly(
         resolve();
       } else {
         const tail = stderr.trim().split('\n').slice(-STDERR_LINES).join('\n');
-        reject(new Error(`ffmpeg a échoué (code ${code}) : ${tail}`));
+        reject(new Error(t('error.ffmpegFailed', { code: String(code), detail: tail })));
       }
     });
   });

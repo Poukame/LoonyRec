@@ -1,4 +1,6 @@
-import { formatElapsed, uiForState, type BarButton } from '../../shared/recording-ui';
+import { t } from '../../shared/i18n';
+import { formatElapsed, uiForState, type BarButton, type BarView } from '../../shared/recording-ui';
+import { initI18n } from '../i18n';
 
 const api = window.myloom.controlbar;
 const bar = document.getElementById('bar') as HTMLDivElement;
@@ -31,15 +33,23 @@ grip.addEventListener('pointerup', endDrag);
 grip.addEventListener('pointercancel', endDrag);
 grip.addEventListener('lostpointercapture', endDrag);
 
-api.onView((v) => {
+let lastView: BarView = { state: 'idle', elapsedMs: 0, compact: false };
+
+function draw(v: BarView): void {
+  lastView = v;
   const ui = uiForState(v.state);
   bar.dataset['state'] = v.state;
   bar.classList.toggle('compact', v.compact);
   time.textContent = formatElapsed(v.elapsedMs);
-  pause.title = ui.pauseLabel;
-  pause.querySelector('.text')!.textContent = ui.pauseLabel;
-  pause.classList.toggle('resume', ui.pauseLabel === 'Reprendre');
+  const label = t(ui.pauseAction === 'resume' ? 'bar.resume' : 'bar.pause');
+  pause.title = label;
+  pause.querySelector('.text')!.textContent = label;
+  pause.classList.toggle('resume', ui.pauseAction === 'resume');
   pause.disabled = !ui.canPauseResume;
   blur.disabled = !ui.canBlur;
   stop.disabled = !ui.canStop;
-});
+}
+
+initI18n(() => draw(lastView));
+draw(lastView);
+api.onView(draw);

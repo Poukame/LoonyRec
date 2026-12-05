@@ -1,3 +1,4 @@
+import { bcp47, t, type MessageKey } from './i18n';
 import type { CaptureMode, DisplayInfo, Rect, Settings, Shortcuts } from './types';
 
 /** Fenêtre proposée dans le mode Fenêtre (hors fenêtres de LoonyRec). */
@@ -17,6 +18,7 @@ export interface StartRequest {
 
 /** Modification des réglages envoyée par le renderer (`last.bubble` n'en fait pas partie). */
 export interface SettingsPatch {
+  language?: Settings['language'];
   outputDir?: string;
   shortcuts?: Partial<Shortcuts>;
   singleScreenBar?: Settings['singleScreenBar'];
@@ -28,10 +30,11 @@ export type SaveResult =
   | { ok: true }
   | { ok: false; error: string; failedShortcuts: Array<keyof Shortcuts> };
 
-export const SHORTCUT_TAKEN = 'Ce raccourci est déjà utilisé par une autre application';
+/** Raccourci refusé par le système (déjà pris par une autre application). */
+export const shortcutTaken = (): string => t('shortcut.taken');
 
 /** Démarrage refusé : une sélection de zone ou une édition Blur est ouverte. */
-export const OVERLAY_BUSY = 'Terminez d\'abord la sélection en cours.';
+export const overlayBusy = (): string => t('start.overlayBusy');
 
 /** Écran par défaut : le dernier choisi (s'il existe encore), sinon le premier non interne, sinon le principal (le premier). */
 export function defaultDisplayId(displays: DisplayInfo[], lastId: number | null): number | null {
@@ -62,31 +65,33 @@ export function shortcutStartBlocker(
   mode: CaptureMode, sel: { windowXid: number | null; zone: Rect | null; cameraId: string | null; windowGone: boolean },
 ): string | null {
   if (mode === 'window' && sel.windowXid === null) {
-    return sel.windowGone ? 'La fenêtre choisie n\'existe plus : choisissez-en une autre.' : 'Pour démarrer avec le raccourci, choisissez d\'abord une fenêtre.';
+    return sel.windowGone ? t('start.windowGone') : t('start.chooseWindow');
   }
-  if (mode === 'zone' && sel.zone === null) return 'Pour démarrer avec le raccourci, choisissez d\'abord une zone.';
-  if (mode === 'webcam' && sel.cameraId === null) return 'Pour démarrer en mode Webcam seule, choisissez d\'abord une caméra.';
+  if (mode === 'zone' && sel.zone === null) return t('start.chooseZone');
+  if (mode === 'webcam' && sel.cameraId === null) return t('start.chooseCamera');
   return null;
 }
 
-const KEY_LABELS: Record<string, string> = { CommandOrControl: 'Ctrl', Shift: 'Maj', Alt: 'Alt', Super: 'Super' };
-/** 'CommandOrControl+Shift+R' → 'Ctrl+Maj+R'. */
+const keyLabel = (part: string): string =>
+  ({ CommandOrControl: 'Ctrl', Shift: t('key.shift'), Alt: 'Alt', Super: 'Super' } as Record<string, string>)[part] ?? part;
+/** 'CommandOrControl+Shift+R' → 'Ctrl+Shift+R' (« Maj » en français). */
 export function shortcutLabel(accelerator: string): string {
-  return accelerator.split('+').map((p) => KEY_LABELS[p] ?? p).join('+');
+  return accelerator.split('+').map(keyLabel).join('+');
 }
 
-export const SHORTCUT_NAMES: Record<keyof Shortcuts, string> = {
-  startStop: 'Démarrer / arrêter',
-  pauseResume: 'Pause / reprise',
-  blur: 'Blur',
+const SHORTCUT_KEYS: Record<keyof Shortcuts, MessageKey> = {
+  startStop: 'shortcut.startStop',
+  pauseResume: 'shortcut.pauseResume',
+  blur: 'shortcut.blur',
 };
+/** Actions à raccourci, dans l'ordre d'affichage. */
+export const SHORTCUT_FIELDS = Object.keys(SHORTCUT_KEYS) as Array<keyof Shortcuts>;
+export const shortcutName = (k: keyof Shortcuts): string => t(SHORTCUT_KEYS[k]);
 
 /** Message affiché sur l'accueil quand des raccourcis n'ont pas pu être inscrits. */
 export function refusedShortcutsMessage(keys: Array<keyof Shortcuts>): string {
-  const names = keys.map((k) => SHORTCUT_NAMES[k]).join(', ');
-  return keys.length > 1
-    ? `Ces raccourcis sont déjà utilisés par une autre application : ${names}.`
-    : `${SHORTCUT_TAKEN} : ${names}.`;
+  const names = keys.map(shortcutName).join(', ');
+  return t(keys.length > 1 ? 'shortcut.takenMany' : 'shortcut.takenOne', { names });
 }
 
 export interface CaptureOutcome { shortcuts: Shortcuts; error: string | null }
@@ -98,11 +103,11 @@ export interface CaptureOutcome { shortcuts: Shortcuts; error: string | null }
  */
 export function applyCapturedShortcut(current: Shortcuts, field: keyof Shortcuts, accelerator: string | null): CaptureOutcome {
   if (accelerator === null) {
-    return { shortcuts: current, error: 'Combinaison non valide : utilisez Ctrl, Alt ou Super avec une touche (Maj seule ne suffit pas), ou une touche F1 à F24.' };
+    return { shortcuts: current, error: t('shortcut.invalid') };
   }
   const shortcuts = { ...current, [field]: accelerator };
   const other = (Object.keys(shortcuts) as Array<keyof Shortcuts>).find((k) => k !== field && shortcuts[k] === accelerator);
-  return { shortcuts, error: other ? `Déjà utilisé pour « ${SHORTCUT_NAMES[other]} »` : null };
+  return { shortcuts, error: other ? t('shortcut.duplicate', { name: shortcutName(other) }) : null };
 }
 
 /** Message d'erreur par champ en doublon (clé absente = pas de problème). */
@@ -110,18 +115,18 @@ export function duplicateMessages(dups: Array<keyof Shortcuts>, s: Shortcuts): P
   const out: Partial<Record<keyof Shortcuts, string>> = {};
   for (const k of dups) {
     const other = (Object.keys(s) as Array<keyof Shortcuts>).find((o) => o !== k && s[o] === s[k]);
-    if (other) out[k] = `Déjà utilisé pour « ${SHORTCUT_NAMES[other]} »`;
+    if (other) out[k] = t('shortcut.duplicate', { name: shortcutName(other) });
   }
   return out;
 }
 
-/** « Un enregistrement interrompu a été trouvé (2 décembre 2026 à 14:30). » */
-export function recoveryBannerText(createdAtIso: string, locale = 'fr-FR'): string {
+/** « An interrupted recording was found (December 2, 2026 at 02:30 PM). », dans la langue courante. */
+export function recoveryBannerText(createdAtIso: string, locale = bcp47()): string {
   const d = new Date(createdAtIso);
-  if (Number.isNaN(d.getTime())) return 'Un enregistrement interrompu a été trouvé.';
+  if (Number.isNaN(d.getTime())) return t('recovery.foundNoDate');
   const date = d.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
   const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-  return `Un enregistrement interrompu a été trouvé (${date} à ${time}).`;
+  return t('recovery.found', { date, time });
 }
 
 /** Fusionne un changement dans `settings.last` sans toucher au reste. */

@@ -1,4 +1,5 @@
 import type { Point } from './geometry';
+import type { Locale } from './i18n';
 import type { Rect } from './types';
 
 // Noms des canaux IPC. Les tâches suivantes y ajoutent leurs canaux.
@@ -58,7 +59,15 @@ export const IPC = {
   controlbarAction: 'controlbar:action',
   controlbarDragStart: 'controlbar:drag-start',
   controlbarDragEnd: 'controlbar:drag-end',
+
+  /** preload → main (synchrone) : AppInfo, lu avant le premier affichage de chaque fenêtre. */
+  appInfo: 'app:info',
+  /** main → toutes les fenêtres : nouvelle langue (Locale). */
+  localeChanged: 'app:locale-changed',
 } as const;
+
+/** Informations de l'appli données à chaque fenêtre. */
+export interface AppInfo { locale: Locale; version: string }
 
 /** Requête main → renderer. */
 export interface RendererRequest<P = unknown> { requestId: number; payload: P }

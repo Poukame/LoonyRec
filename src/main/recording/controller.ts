@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { t } from '../../shared/i18n';
 import { buildCaptureArgs } from '../capture/args';
 import type { CaptureHandle } from '../capture/process';
 import type { SessionStore } from '../session/store';
@@ -18,9 +19,9 @@ export interface ControllerDeps {
   events: { state(s: RecState): void; elapsed(ms: number): void; error(msg: string): void; done(r: { mainPath: string; webcamPath: string | null }): void; progress(r: number): void };
 }
 
-const MSG_CAPTURE_LOST = 'L\'enregistrement de l\'écran s\'est arrêté de façon inattendue. Ce qui a été enregistré va être assemblé.';
-const MSG_WEBCAM_LOST = 'La caméra n\'est plus disponible : l\'enregistrement continue sans webcam.';
-const MSG_NOTHING_LEFT = 'La caméra a été perdue : il n\'y a plus rien à enregistrer. L\'enregistrement est arrêté.';
+const MSG_CAPTURE_LOST = (): string => t('error.captureLost');
+const MSG_WEBCAM_LOST = (): string => t('error.webcamLost');
+const MSG_NOTHING_LEFT = (): string => t('error.nothingLeft');
 const TICK_MS = 1000;
 
 interface Session { id: string; cfg: RecordingConfig; nextIndex: number; finishedMs: number; webcamLost: boolean; canCapture: boolean }
@@ -94,9 +95,9 @@ export class RecordingController {
   async onWebcamLost(): Promise<void> {
     const outcome = this.markWebcamLost();
     if (outcome === 'continue') {
-      this.deps.events.error(MSG_WEBCAM_LOST);
+      this.deps.events.error(MSG_WEBCAM_LOST());
     } else if (outcome === 'nothing') {
-      this.deps.events.error(MSG_NOTHING_LEFT);
+      this.deps.events.error(MSG_NOTHING_LEFT());
       await this.stop();
     }
   }
@@ -112,7 +113,7 @@ export class RecordingController {
   private enqueue(action: () => Promise<void>): Promise<void> {
     const run = this.queue.then(action).catch((e: unknown) => {
       console.error('[recording] action échouée :', e);
-      this.deps.events.error(`Erreur d'enregistrement : ${errMsg(e)}`);
+      this.deps.events.error(t('error.recording', { detail: errMsg(e) }));
     });
     this.queue = run;
     return run;
@@ -184,7 +185,7 @@ export class RecordingController {
       await this.openSegment();
     } catch (e) {
       console.error('[recording] ouverture du segment échouée :', e);
-      this.deps.events.error(e instanceof NothingToRecord ? MSG_NOTHING_LEFT : `Erreur d'enregistrement : ${errMsg(e)}`);
+      this.deps.events.error(e instanceof NothingToRecord ? MSG_NOTHING_LEFT() : t('error.recording', { detail: errMsg(e) }));
       await this.doStop();
     }
   }
@@ -225,7 +226,7 @@ export class RecordingController {
         seg.webcam = true;
       } catch (e) {
         console.error('[recording] webcam indisponible :', e);
-        if (this.markWebcamLost() === 'continue') this.deps.events.error(MSG_WEBCAM_LOST);
+        if (this.markWebcamLost() === 'continue') this.deps.events.error(MSG_WEBCAM_LOST());
       }
     }
 
@@ -254,7 +255,7 @@ export class RecordingController {
 
   private onCaptureExit(seg: OpenSegment, code: number | null): void {
     if (code === 0 || seg.closing || this.segment !== seg || this.current !== 'recording') return;
-    this.deps.events.error(MSG_CAPTURE_LOST);
+    this.deps.events.error(MSG_CAPTURE_LOST());
     void this.stop();
   }
 
@@ -286,7 +287,7 @@ export class RecordingController {
       this.deps.events.done(result);
     } catch (e) {
       console.error('[recording] assemblage échoué :', e);
-      this.deps.events.error(`La vidéo n'a pas pu être assemblée : ${errMsg(e)}. Les fichiers bruts sont conservés.`);
+      this.deps.events.error(t('error.assembly', { detail: errMsg(e) }));
     } finally {
       this.setState('idle');
     }

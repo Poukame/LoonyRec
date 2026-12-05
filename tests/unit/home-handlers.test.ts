@@ -148,7 +148,7 @@ describe('home handlers', () => {
     for (const bad of [
       null, 'x', { last: { mode: 'plein' } }, { last: { bubble: { x: 'a' } , mode: 3 } }, { last: { systemAudio: 'oui' } },
       { last: { cameraId: 5 } }, { last: { displayId: 'x' } }, { singleScreenBar: 'nope' }, { shortcuts: { blur: '' } },
-      { shortcuts: { blur: 4 } }, { outputDir: 'relatif' }, { outputDir: 3 },
+      { shortcuts: { blur: 4 } }, { outputDir: 'relatif' }, { outputDir: 3 }, { language: 'de_DE' }, { language: null },
     ]) {
       const r = await h.saveSettings(bad as never);
       expect(r.ok, JSON.stringify(bad)).toBe(false);
@@ -160,6 +160,12 @@ describe('home handlers', () => {
     expect(st.last.evil).toBeUndefined();
     expect(st.extra).toBeUndefined();
     expect(st.last.mode).toBe('zone');
+  });
+
+  test('saveSettings : langue enregistrée', async () => {
+    const { h } = setup();
+    expect(await h.saveSettings({ language: 'fr_FR' })).toEqual({ ok: true });
+    expect((await stored()).language).toBe('fr_FR');
   });
 });
 

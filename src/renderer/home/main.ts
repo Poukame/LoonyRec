@@ -4,6 +4,7 @@ import { mountProgress, type ProgressHandle } from './views/progress';
 import { mountSettings } from './views/settings';
 import { mountSetup, type SetupPick } from './views/setup';
 import type { RecState } from '../../shared/types';
+import { initI18n } from '../i18n';
 
 const root = document.getElementById('app') as HTMLElement;
 const api = window.myloom.home;
@@ -15,6 +16,8 @@ let stateListener: ((s: RecState) => void) | null = null;
 let triggerStart: (() => void) | null = null;
 /** Fenêtre / zone choisies : conservées quand on quitte la vue de départ (Réglages, vidéo prête). */
 const pick: SetupPick = { windowXid: null, zone: null };
+/** Redessine la vue affichée (changement de langue). */
+let redraw: () => void = () => undefined;
 
 function clear(): void {
   progress = null; notify = null; stateListener = null; triggerStart = null;
@@ -23,6 +26,7 @@ function clear(): void {
 
 function showSetup(autoStart = false): void {
   clear();
+  redraw = () => showSetup();
   const view = mountSetup(root, { api, recState: () => recState, openSettings: showSettings, pick, autoStart });
   notify = view.showError;
   stateListener = view.onState;
@@ -31,16 +35,19 @@ function showSetup(autoStart = false): void {
 
 function showSettings(): void {
   clear();
+  redraw = showSettings;
   mountSettings(root, { api, close: () => showSetup() });
 }
 
 function showProgress(): void {
   clear();
+  redraw = showProgress;
   progress = mountProgress(root);
 }
 
 function showDone(r: { mainPath: string; webcamPath: string | null }): void {
   clear();
+  redraw = () => showDone(r);
   mountDone(root, { api, result: r, again: () => showSetup() });
 }
 
@@ -65,4 +72,5 @@ api.onStartShortcut(() => {
   else showSetup(true);
 });
 
+initI18n(() => redraw());
 showSetup();

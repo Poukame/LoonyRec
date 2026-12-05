@@ -1,6 +1,7 @@
 // L'API `window.myloom` est exposée ici (tâches suivantes).
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
+import type { Locale } from '../shared/i18n';
+import { IPC, type AppInfo, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
 import type { SaveResult, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
 import type { BarButton, BarView } from '../shared/recording-ui';
 import type { DisplayInfo, RecState, Rect, Settings } from '../shared/types';
@@ -95,7 +96,15 @@ const controlbar = {
   dragEnd: (): void => ipcRenderer.send(IPC.controlbarDragEnd),
 };
 
-const api = { bubble, overlay, home, controlbar };
+// Langue et version : lues une fois avant tout affichage ; les changements de langue arrivent ensuite par événement.
+const info = ipcRenderer.sendSync(IPC.appInfo) as AppInfo;
+const app = {
+  locale: info.locale,
+  version: info.version,
+  onLocaleChanged: (cb: (locale: Locale) => void): void => subscribe(IPC.localeChanged, cb),
+};
+
+const api = { app, bubble, overlay, home, controlbar };
 export type MyLoomApi = typeof api;
 
 declare global {

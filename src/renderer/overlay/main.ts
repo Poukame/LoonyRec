@@ -1,6 +1,10 @@
 import { frameRect, isDrawableZone, rectFromPoints, type Point } from '../../shared/geometry';
 import type { OverlayView } from '../../shared/ipc';
+import { t } from '../../shared/i18n';
 import type { Rect } from '../../shared/types';
+import { initI18n } from '../i18n';
+
+initI18n();
 
 // Tout est en coordonnées page : le main convertit vers/depuis les coordonnées écran.
 const api = window.myloom.overlay;
@@ -44,7 +48,8 @@ function zoneEl(zone: Rect, index: number): HTMLDivElement {
   remove.type = 'button';
   remove.className = 'remove';
   remove.textContent = '×';
-  remove.title = 'Supprimer la zone';
+  remove.dataset['i18nTitle'] = 'overlay.removeZone';
+  remove.title = t('overlay.removeZone');
   remove.addEventListener('click', () => {
     zones.splice(index, 1);
     render();

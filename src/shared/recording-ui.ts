@@ -43,7 +43,8 @@ export interface RecordingUi {
   /** Barre (si placée) et icône de notification présentes. */
   controls: boolean;
   trayIcon: 'rec' | 'idle';
-  pauseLabel: 'Pause' | 'Reprendre';
+  /** Ce que fait le bouton Pause/Reprendre (son libellé est traduit à l'affichage). */
+  pauseAction: 'pause' | 'resume';
   canPauseResume: boolean;
   canBlur: boolean;
   canStop: boolean;
@@ -56,7 +57,7 @@ export function uiForState(s: RecState): RecordingUi {
     homeVisible: s === 'idle' || s === 'assembling',
     controls: LIVE.includes(s),
     trayIcon: s === 'recording' ? 'rec' : 'idle',
-    pauseLabel: s === 'paused' || s === 'blurEditing' ? 'Reprendre' : 'Pause',
+    pauseAction: s === 'paused' || s === 'blurEditing' ? 'resume' : 'pause',
     canPauseResume: s === 'recording' || s === 'paused',
     canBlur: s === 'recording' || s === 'paused',
     canStop: s === 'countdown' || LIVE.includes(s),

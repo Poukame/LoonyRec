@@ -5,6 +5,9 @@ import { createFrameLoop } from './frame-loop';
 import { loadWithRetry } from './load-retry';
 import { createSegmenter, type Segmenter } from './segmenter';
 import { createWebcamRecorder } from './webcam-recorder';
+import { initI18n } from '../i18n';
+
+initI18n();
 
 const WHEEL_STEP = 20;
 const FPS_LOG_MS = 5000;
