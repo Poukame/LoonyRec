@@ -22,6 +22,7 @@ node node_modules/electron/install.js
 - `npm run dev` : mode développement.
 - `npm start` : lance l'application construite (`npm run build` d'abord).
 - `scripts/install-desktop-entry.sh` : construit l'application et installe le lanceur « LoonyRec » dans le menu des applications (`~/.local/share/applications/LoonyRec.desktop`). Le script peut être relancé sans risque. Le lanceur retient le dossier de la version de Node.js utilisée : **relancer le script après un changement de version de Node** (nvm, mise à jour), sinon le lanceur ne démarre plus.
+- `npm run dist:appimage` : produit `dist/LoonyRec-<version>-x86_64.AppImage`, un fichier unique qui se lance sans Node.js ni dossier de code (`chmod +x` puis double-clic, ou `./LoonyRec-…AppImage`). Les outils système listés dans les prérequis (`ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`) restent nécessaires. Il faut aussi `libfuse2` (paquet `libfuse2t64` sur Mint 22 / Ubuntu 24.04) ; sans lui, lancer avec `--appimage-extract-and-run`. Réglages et sessions sont les mêmes qu'en développement (`~/.config/LoonyRec/`).
 - **Écrans** : la disposition des écrans est lue au démarrage. Après avoir branché ou débranché un écran, **redémarrer l'application**.
 
 ## Raccourcis par défaut

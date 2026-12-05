@@ -13,12 +13,15 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck:ext",
     "build:ext": "node extension/build.mjs",
-    "typecheck:ext": "tsc --noEmit -p extension/tsconfig.json"
+    "typecheck:ext": "tsc --noEmit -p extension/tsconfig.json",
+    "dist:appimage": "electron-vite build && electron-builder --linux AppImage"
   },
   "devDependencies": {
+    "@mediapipe/tasks-vision": "1.2",
     "@types/chrome": "^0.3.9",
     "@types/node": "^26.6.11",
     "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
@@ -26,7 +29,31 @@
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
   },
-  "dependencies": {
-    "@mediapipe/tasks-vision": "1.2"
-  }
+  "build": {
+    "appId": "app.loonyrec",
+    "productName": "LoonyRec",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**/*",
+      "!out/**/*.map",
+      "resources/tray-*.png"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo",
+      "icon": "build/icon.png",
+      "executableName": "loonyrec",
+      "synopsis": "Enregistreur d'écran personnel",
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    }
+  },
+  "desktopName": "LoonyRec.desktop"
 }
