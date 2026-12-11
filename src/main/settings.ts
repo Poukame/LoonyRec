@@ -11,6 +11,7 @@ export function defaultSettings(desktopDir: string): Settings {
     outputDir: desktopDir,
     shortcuts: { startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B' },
     singleScreenBar: 'hidden',
+    separateWebcamFile: true,
     last: {
       cameraId: null, micName: null, systemAudio: false,
       mode: 'fullscreen', displayId: null,

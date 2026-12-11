@@ -12,6 +12,8 @@ export interface Settings {
   outputDir: string;
   shortcuts: Shortcuts;
   singleScreenBar: 'hidden' | 'discreet';
+  /** Enregistrer aussi la caméra dans une vidéo séparée (`_webcam.mp4`) ; toujours le cas en mode Webcam seule. */
+  separateWebcamFile: boolean;
   last: {
     cameraId: string | null; micName: string | null; systemAudio: boolean;
     mode: CaptureMode; displayId: number | null;

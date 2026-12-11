@@ -1,4 +1,4 @@
-import { el, nodes } from '../dom';
+import { el, nodes, toggle } from '../dom';
 import { keyEventToAccelerator, findDuplicateShortcuts } from '../../../shared/accelerator';
 import {
   SHORTCUT_FIELDS, applyCapturedShortcut, duplicateMessages, shortcutLabel, shortcutName, shortcutTaken,
@@ -78,12 +78,17 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
       el('option', { value: 'hidden', selected: draft.singleScreenBar === 'hidden' }, t('settings.barHidden')),
       el('option', { value: 'discreet', selected: draft.singleScreenBar === 'discreet' }, t('settings.barDiscreet')));
 
+    const webcamFile = toggle(t('settings.separateWebcamFile'), draft.separateWebcamFile, (on) => { draft = { ...draft, separateWebcamFile: on }; });
+
     const save = el('button', {
       type: 'button', class: 'primary',
       on: {
         click: () => {
           save.disabled = true;
-          const patch = { language: draft.language, outputDir: draft.outputDir, shortcuts: draft.shortcuts, singleScreenBar: draft.singleScreenBar };
+          const patch = {
+            language: draft.language, outputDir: draft.outputDir, shortcuts: draft.shortcuts,
+            singleScreenBar: draft.singleScreenBar, separateWebcamFile: draft.separateWebcamFile,
+          };
           ctx.api.saveSettings(patch).then((r) => {
             if (r.ok) { ctx.close(); return; }
             for (const f of Object.keys(errors) as Array<keyof Shortcuts>) delete errors[f];
@@ -108,6 +113,9 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
       ...fields,
       el('h2', {}, t('settings.barTitle')),
       bar,
+      el('h2', {}, t('settings.webcamTitle')),
+      webcamFile,
+      el('p', { class: 'muted' }, t('settings.separateWebcamFileHint')),
       el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'secondary', on: { click: ctx.close } }, t('common.cancel')), save),
       el('p', { class: 'muted version' }, `LoonyRec · ${t('about.version', { version: window.myloom.app.version })}`)));

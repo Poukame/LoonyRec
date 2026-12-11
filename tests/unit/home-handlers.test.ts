@@ -175,6 +175,14 @@ describe('home handlers', () => {
     expect((await stored()).last.zone).toBeNull();
   });
 
+  test('saveSettings : vidéo webcam séparée (booléen seulement)', async () => {
+    const { h } = setup();
+    expect(await h.saveSettings({ separateWebcamFile: false })).toEqual({ ok: true });
+    expect((await stored()).separateWebcamFile).toBe(false);
+    expect((await h.saveSettings({ separateWebcamFile: 'non' } as never)).ok).toBe(false);
+    expect((await stored()).separateWebcamFile).toBe(false);
+  });
+
   test('saveSettings : langue enregistrée', async () => {
     const { h } = setup();
     expect(await h.saveSettings({ language: 'fr_FR' })).toEqual({ ok: true });

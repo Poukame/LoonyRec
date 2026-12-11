@@ -22,6 +22,7 @@ export interface SettingsPatch {
   outputDir?: string;
   shortcuts?: Partial<Shortcuts>;
   singleScreenBar?: Settings['singleScreenBar'];
+  separateWebcamFile?: boolean;
   last?: Partial<Omit<Settings['last'], 'bubble'>>;
 }
 

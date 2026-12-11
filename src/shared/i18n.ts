@@ -61,6 +61,9 @@ const en = {
   'settings.barTitle': 'When the bar cannot go on another screen',
   'settings.barHidden': 'Hide the bar',
   'settings.barDiscreet': 'Compact bar',
+  'settings.webcamTitle': 'Camera',
+  'settings.separateWebcamFile': 'Also save the camera as a separate video',
+  'settings.separateWebcamFileHint': 'Off: only one video is made (the bubble stays visible in it), which is faster to process. The “Webcam only” mode always records the camera.',
 
   'shortcut.startStop': 'Start / stop',
   'shortcut.pauseResume': 'Pause / resume',
@@ -200,6 +203,9 @@ const fr: Catalog = {
   'settings.barTitle': 'Quand la barre ne peut pas aller sur un autre écran',
   'settings.barHidden': 'Cacher la barre',
   'settings.barDiscreet': 'Barre discrète',
+  'settings.webcamTitle': 'Caméra',
+  'settings.separateWebcamFile': 'Enregistrer aussi la caméra dans une vidéo séparée',
+  'settings.separateWebcamFileHint': 'Désactivé : une seule vidéo est produite (la bulle y reste visible), ce qui est plus rapide à traiter. Le mode « Webcam seule » enregistre toujours la caméra.',
 
   'shortcut.startStop': 'Démarrer / arrêter',
   'shortcut.pauseResume': 'Pause / reprise',
@@ -336,6 +342,9 @@ const es: Catalog = {
   'settings.barTitle': 'Cuando la barra no puede ir a otra pantalla',
   'settings.barHidden': 'Ocultar la barra',
   'settings.barDiscreet': 'Barra discreta',
+  'settings.webcamTitle': 'Cámara',
+  'settings.separateWebcamFile': 'Guardar también la cámara en un vídeo aparte',
+  'settings.separateWebcamFileHint': 'Desactivado: solo se crea un vídeo (la burbuja sigue visible en él), que se procesa más rápido. El modo «Solo webcam» siempre graba la cámara.',
 
   'shortcut.startStop': 'Iniciar / detener',
   'shortcut.pauseResume': 'Pausa / reanudar',

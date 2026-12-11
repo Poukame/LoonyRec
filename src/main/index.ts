@@ -341,7 +341,11 @@ app.whenReady().then(async () => {
     capture = { rect, bar: decideBarPlacement(displays, rect, current.singleScreenBar) };
     bubble.setConstraint(bubbleConstraintFor(req.mode, rect));
     return {
-      cfg: { mode: req.mode, captureRect: rect, micSource, systemSource, withWebcam: req.cameraId !== null, outputDir: current.outputDir },
+      cfg: {
+        mode: req.mode, captureRect: rect, micSource, systemSource, outputDir: current.outputDir,
+        // Vidéo webcam séparée : désactivable dans les réglages, sauf en mode Webcam seule (c'est alors la vidéo).
+        withWebcam: req.cameraId !== null && (req.mode === 'webcam' || current.separateWebcamFile),
+      },
       cameraId: req.cameraId,
       backgroundBlur: req.backgroundBlur,
     };

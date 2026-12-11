@@ -37,6 +37,10 @@ export function applyPatch(current: Settings, patch: unknown): PatchResult {
     if (!BARS.includes(patch['singleScreenBar'] as string)) return bad('singleScreenBar');
     next.singleScreenBar = patch['singleScreenBar'] as Settings['singleScreenBar'];
   }
+  if (patch['separateWebcamFile'] !== undefined) {
+    if (typeof patch['separateWebcamFile'] !== 'boolean') return bad('separateWebcamFile');
+    next.separateWebcamFile = patch['separateWebcamFile'];
+  }
   if (patch['shortcuts'] !== undefined) {
     if (!isObj(patch['shortcuts'])) return bad('shortcuts');
     for (const k of SHORTCUT_KEYS) {

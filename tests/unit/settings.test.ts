@@ -61,6 +61,14 @@ describe('settings', () => {
       expect(await loadSettings(f, '/d'), c).toEqual(def);
     }
   });
+  test('vidéo webcam séparée : activée par défaut, booléen relu tel quel', async () => {
+    const d = await tmp();
+    const f = join(d, 'w.json');
+    for (const [c, want] of [['{}', true], ['{"separateWebcamFile":false}', false], ['{"separateWebcamFile":"no"}', true]] as const) {
+      await writeFile(f, c);
+      expect((await loadSettings(f, '/d')).separateWebcamFile, c).toBe(want);
+    }
+  });
   test('dernière zone : relue si valide, null sinon', async () => {
     const d = await tmp();
     const f = join(d, 'z.json');
