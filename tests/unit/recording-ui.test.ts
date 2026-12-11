@@ -113,6 +113,19 @@ describe('actionFor', () => {
   });
 });
 
+describe('caméra (bulle masquable)', () => {
+  test('masquer / réafficher seulement pendant l\'enregistrement, la pause ou l\'édition Blur', () => {
+    for (const s of ['recording', 'paused', 'blurEditing'] as const) {
+      expect(uiForState(s).canToggleCamera).toBe(true);
+      expect(actionFor('camera', s)).toBe('toggleCamera');
+    }
+    for (const s of ['idle', 'countdown', 'assembling'] as const) {
+      expect(uiForState(s).canToggleCamera).toBe(false);
+      expect(actionFor('camera', s)).toBeNull();
+    }
+  });
+});
+
 describe('formatElapsed', () => {
   test.each([[0, '00:00'], [999, '00:00'], [61_000, '01:01'], [599_999, '09:59'], [3_725_000, '62:05'], [-5, '00:00'], [Number.NaN, '00:00']])(
     '%d ms → %s', (ms, text) => expect(formatElapsed(ms)).toBe(text));

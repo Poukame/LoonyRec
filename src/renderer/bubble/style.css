@@ -16,6 +16,8 @@ html, body {
   cursor: grab;
 }
 #disc.dragging { cursor: grabbing; }
+/* Bulle masquée pendant l'enregistrement : rien à l'écran, mais le canvas continue d'être dessiné (fichier webcam). */
+#disc.concealed { visibility: hidden; }
 #view {
   width: 100%;
   height: 100%;

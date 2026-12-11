@@ -127,6 +127,10 @@ api.onSetCamera((id) => camera.set(id));
 api.onSetBlurStrength((s) => {
   if (typeof s === 'number' && Number.isFinite(s)) blurStrength = Math.min(100, Math.max(0, s));
 });
+api.onSetConcealed((on) => {
+  disc.classList.toggle('concealed', on);
+  if (on) endDrag();
+});
 api.onSetBlur((on) => {
   blurOn = on;
   if (on) ensureSegmenter();

@@ -6,7 +6,7 @@ import { app, BrowserWindow, globalShortcut, ipcMain, Menu, Notification, screen
 import { fileName, refusedShortcutsMessage } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
-import { actionFor, decideBarPlacement, uiForState, type ControlInput } from '../shared/recording-ui';
+import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
 import type { DisplayInfo, Rect, RecState, Shortcuts } from '../shared/types';
 import { assembleJournal, outputPaths } from './assembly/session';
 import { runAssembly } from './assembly/run';
@@ -155,6 +155,15 @@ app.whenReady().then(async () => {
   let barShown = false;
   let elapsedMs = 0;
   let lastState: RecState = 'idle';
+  let bubbleView: BubbleView = 'none';            // bulle caméra de l'enregistrement en cours (masquable)
+
+  /** Bulle de l'enregistrement : visible au départ, masquable depuis la barre ou le tray. */
+  const setBubbleView = (v: BubbleView): void => {
+    bubbleView = v;
+    bubble.setConcealed(v === 'hidden');
+    bar.setBubble(v);
+    tray.setBubble(v);
+  };
 
   const showHome = (): void => {
     if (!home.window.isDestroyed() && !home.window.isVisible()) home.window.show();
@@ -173,6 +182,8 @@ app.whenReady().then(async () => {
       controller.zones = [];
       overlay.showFrames([]);
     }
+    // Fin d'enregistrement : la bulle masquée réapparaît (aperçu de l'accueil).
+    if ((s === 'assembling' || s === 'idle') && bubbleView !== 'none') setBubbleView('none');
     // Arrêt pendant le compte à rebours : le 3-2-1 s'arrête et Échap est rendu (les cadres restent).
     if (prev === 'countdown' && s === 'idle') overlay.cancelActive();
     if (ui.controls && !barShown && capture.bar) {
@@ -288,6 +299,9 @@ app.whenReady().then(async () => {
       case 'pause': void controller.pause(); break;
       case 'resume': void controller.resume(); break;
       case 'blur': void blurDuringRecording(); break;
+      case 'toggleCamera':
+        if (bubbleView !== 'none') setBubbleView(bubbleView === 'shown' ? 'hidden' : 'shown');
+        break;
       case null: break;
     }
   }
@@ -296,10 +310,12 @@ app.whenReady().then(async () => {
     pauseResume: () => control('pauseResume'),
     blur: () => control('blur'),
     stop: () => control('stop'),
+    camera: () => control('camera'),
   });
   bar.onAction((b) => control(b));
   bubble.onCameraLost(() => {
     bubble.hide(); // pas de bulle figée à l'écran (ni dans la vidéo)
+    if (bubbleView !== 'none') setBubbleView('none');
     void controller.onWebcamLost();
   });
 
@@ -347,12 +363,14 @@ app.whenReady().then(async () => {
       }
       bubble.setCamera(prepared.cameraId);
       bubble.setBackgroundBlur(prepared.backgroundBlur);
+      setBubbleView(prepared.cameraId !== null ? 'shown' : 'none');
       bubble.show();
       home.window.hide();
       overlay.showFrames(controller.zones);
       await controller.start(prepared.cfg);
       // Refus avant le compte à rebours (dossier de sortie) : aucun changement d'état n'a été émis.
       if (controller.state === 'idle') {
+        setBubbleView('none');
         bubble.setConstraint(null);
         showHome();
       }

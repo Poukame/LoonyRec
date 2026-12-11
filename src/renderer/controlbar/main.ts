@@ -8,6 +8,7 @@ const time = document.getElementById('time') as HTMLSpanElement;
 const pause = document.getElementById('pause') as HTMLButtonElement;
 const blur = document.getElementById('blur') as HTMLButtonElement;
 const stop = document.getElementById('stop') as HTMLButtonElement;
+const camera = document.getElementById('camera') as HTMLButtonElement;
 
 const bind = (btn: HTMLButtonElement, action: BarButton): void => {
   btn.addEventListener('click', () => { if (!btn.disabled) api.action(action); });
@@ -15,6 +16,7 @@ const bind = (btn: HTMLButtonElement, action: BarButton): void => {
 bind(pause, 'pauseResume');
 bind(blur, 'blur');
 bind(stop, 'stop');
+bind(camera, 'camera');
 
 // Déplacement : glisser par la zone de gauche (poignée, point, durée).
 const grip = document.getElementById('grip') as HTMLSpanElement;
@@ -33,7 +35,7 @@ grip.addEventListener('pointerup', endDrag);
 grip.addEventListener('pointercancel', endDrag);
 grip.addEventListener('lostpointercapture', endDrag);
 
-let lastView: BarView = { state: 'idle', elapsedMs: 0, compact: false };
+let lastView: BarView = { state: 'idle', elapsedMs: 0, compact: false, bubble: 'none' };
 
 function draw(v: BarView): void {
   lastView = v;
@@ -48,6 +50,10 @@ function draw(v: BarView): void {
   pause.disabled = !ui.canPauseResume;
   blur.disabled = !ui.canBlur;
   stop.disabled = !ui.canStop;
+  camera.hidden = v.bubble === 'none';
+  camera.classList.toggle('off', v.bubble === 'hidden');
+  camera.title = t(v.bubble === 'hidden' ? 'bar.cameraShow' : 'bar.cameraHide');
+  camera.disabled = !ui.canToggleCamera;
 }
 
 initI18n(() => draw(lastView));

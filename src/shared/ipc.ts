@@ -12,6 +12,8 @@ export const IPC = {
   bubbleSetCamera: 'bubble:set-camera',
   bubbleSetBlur: 'bubble:set-blur',
   bubbleSetBlurStrength: 'bubble:set-blur-strength',
+  /** main → bulle : true = bulle invisible à l'écran (la caméra continue de filmer et d'enregistrer). */
+  bubbleSetConcealed: 'bubble:set-concealed',
   webcamStartSegment: 'webcam:start-segment',
   webcamChunk: 'webcam:chunk',
   webcamStopSegment: 'webcam:stop-segment',

@@ -2,17 +2,19 @@ import { clampRectInside, placeControlBar } from './geometry';
 import type { DisplayInfo, Rect, RecState, Settings, Size } from './types';
 
 /** Barre de commandes complète et variante discrète (icônes seules). */
-export const BAR_SIZE: Size = { w: 300, h: 48 };
-export const DISCREET_BAR_SIZE: Size = { w: 132, h: 32 };
+export const BAR_SIZE: Size = { w: 340, h: 48 };
+export const DISCREET_BAR_SIZE: Size = { w: 168, h: 32 };
 const DISCREET_MARGIN = 12;
 
 /** Ce que la barre, le tray et les raccourcis peuvent demander. */
-export type ControlInput = 'startStop' | 'pauseResume' | 'blur' | 'stop';
-export type ControlAction = 'start' | 'stop' | 'pause' | 'resume' | 'blur';
+export type ControlInput = 'startStop' | 'pauseResume' | 'blur' | 'stop' | 'camera';
+export type ControlAction = 'start' | 'stop' | 'pause' | 'resume' | 'blur' | 'toggleCamera';
 /** Boutons de la barre (renderer → main). */
-export type BarButton = 'pauseResume' | 'blur' | 'stop';
+export type BarButton = 'pauseResume' | 'blur' | 'stop' | 'camera';
+/** Bulle caméra de l'enregistrement : aucune (pas de caméra), affichée ou masquée. */
+export type BubbleView = 'none' | 'shown' | 'hidden';
 /** État affiché par la barre (main → renderer). */
-export interface BarView { state: RecState; elapsedMs: number; compact: boolean }
+export interface BarView { state: RecState; elapsedMs: number; compact: boolean; bubble: BubbleView }
 
 /**
  * Où mettre la barre : position de la barre complète (hors capture), 'discreet' (variante compacte dans
@@ -48,6 +50,8 @@ export interface RecordingUi {
   canPauseResume: boolean;
   canBlur: boolean;
   canStop: boolean;
+  /** Masquer / réafficher la bulle caméra (s'il y en a une). */
+  canToggleCamera: boolean;
 }
 
 const LIVE: RecState[] = ['recording', 'paused', 'blurEditing'];
@@ -61,6 +65,7 @@ export function uiForState(s: RecState): RecordingUi {
     canPauseResume: s === 'recording' || s === 'paused',
     canBlur: s === 'recording' || s === 'paused',
     canStop: s === 'countdown' || LIVE.includes(s),
+    canToggleCamera: LIVE.includes(s),
   };
 }
 
@@ -72,6 +77,7 @@ export function actionFor(input: ControlInput, s: RecState): ControlAction | nul
     case 'stop': return ui.canStop ? 'stop' : null;
     case 'pauseResume': return s === 'recording' ? 'pause' : s === 'paused' ? 'resume' : null;
     case 'blur': return ui.canBlur ? 'blur' : null;
+    case 'camera': return ui.canToggleCamera ? 'toggleCamera' : null;
   }
 }
 

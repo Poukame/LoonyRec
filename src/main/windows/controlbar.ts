@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { BrowserWindow, screen } from 'electron';
 import { dragRect } from '../../shared/geometry';
 import { IPC } from '../../shared/ipc';
-import { BAR_SIZE, discreetBarPosition, DISCREET_BAR_SIZE, type BarButton, type BarView } from '../../shared/recording-ui';
+import { BAR_SIZE, discreetBarPosition, DISCREET_BAR_SIZE, type BarButton, type BarView, type BubbleView } from '../../shared/recording-ui';
 import type { Rect, RecState } from '../../shared/types';
 import { keepOpenUntilQuit, lockNavigation } from './guards';
 
@@ -10,13 +10,14 @@ export interface ControlBar {
   showAt(p: { x: number; y: number } | 'discreet', capture: Rect | null): void;
   hide(): void;
   setState(s: RecState, elapsedMs: number): void;
+  setBubble(b: BubbleView): void;
   onAction(cb: (button: BarButton) => void): void;
 }
 
-const BUTTONS: BarButton[] = ['pauseResume', 'blur', 'stop'];
+const BUTTONS: BarButton[] = ['pauseResume', 'blur', 'stop', 'camera'];
 const DRAG_TICK_MS = 16; // ≈ 60 Hz
 
-/** Barre de commandes flottante (300×48, ou 132×32 en variante discrète), sans bordure, toujours au premier plan. */
+/** Barre de commandes flottante (BAR_SIZE, ou DISCREET_BAR_SIZE en variante discrète), sans bordure, toujours au premier plan. */
 export function createControlBar(isQuitting: () => boolean): ControlBar {
   const win = new BrowserWindow({
     width: BAR_SIZE.w, height: BAR_SIZE.h,
@@ -45,7 +46,7 @@ export function createControlBar(isQuitting: () => boolean): ControlBar {
     void win.loadFile(join(__dirname, '../renderer/controlbar/index.html'));
   }
 
-  let view: BarView = { state: 'idle', elapsedMs: 0, compact: false };
+  let view: BarView = { state: 'idle', elapsedMs: 0, compact: false, bubble: 'none' };
   const send = (): void => {
     if (!win.isDestroyed()) win.webContents.send(IPC.controlbarView, view);
   };
@@ -107,6 +108,11 @@ export function createControlBar(isQuitting: () => boolean): ControlBar {
     },
     setState(state, elapsedMs) {
       view = { ...view, state, elapsedMs };
+      send();
+    },
+    setBubble(bubble) {
+      if (bubble === view.bubble) return;
+      view = { ...view, bubble };
       send();
     },
     onAction(cb) { listeners.push(cb); },

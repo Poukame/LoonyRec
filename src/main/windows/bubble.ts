@@ -14,6 +14,8 @@ export interface BubbleWindow {
   setCamera(deviceId: string | null): void;       // null → bulle masquée, caméra libérée
   setBackgroundBlur(on: boolean): void;
   setBlurStrength(strength: number): void;        // 0–100
+  /** true : bulle invisible et traversée par la souris ; la caméra continue de filmer (fichier webcam complet). */
+  setConcealed(on: boolean): void;
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
   getGeometry(): { x: number; y: number; size: number };
   webcam: ControllerDeps['webcam'];                // startSegment/stopSegment via IPC
@@ -148,6 +150,7 @@ export function createBubbleWindow(
   let deviceId: string | null = null;
   let blur = false;
   let blurStrength = BLUR_STRENGTH_DEFAULT;
+  let concealed = false;
   const lostListeners: (() => void)[] = [];
 
   const displayOf = (g: BubbleGeometry): Rect => fromRect(screen.getDisplayMatching(toRect(g)).bounds);
@@ -202,6 +205,7 @@ export function createBubbleWindow(
     win.webContents.send(IPC.bubbleSetCamera, deviceId);
     win.webContents.send(IPC.bubbleSetBlur, blur);
     win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
+    win.webContents.send(IPC.bubbleSetConcealed, concealed);
   };
   win.webContents.on('did-finish-load', sendState);
 
@@ -281,6 +285,15 @@ export function createBubbleWindow(
     setBlurStrength(strength) {
       blurStrength = clampBlurStrength(strength);
       if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
+    },
+    setConcealed(on) {
+      if (on === concealed) return;
+      concealed = on;
+      if (on) endDrag();
+      if (win.isDestroyed()) return;
+      // Pas de win.hide() : une fenêtre cachée cesserait de produire les images de la webcam.
+      win.setIgnoreMouseEvents(on);
+      win.webContents.send(IPC.bubbleSetConcealed, on);
     },
     setConstraint(rect) {
       constraint = rect;
