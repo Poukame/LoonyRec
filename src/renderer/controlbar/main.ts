@@ -9,6 +9,7 @@ const pause = document.getElementById('pause') as HTMLButtonElement;
 const blur = document.getElementById('blur') as HTMLButtonElement;
 const stop = document.getElementById('stop') as HTMLButtonElement;
 const camera = document.getElementById('camera') as HTMLButtonElement;
+const cancel = document.getElementById('cancel') as HTMLButtonElement;
 
 const bind = (btn: HTMLButtonElement, action: BarButton): void => {
   btn.addEventListener('click', () => { if (!btn.disabled) api.action(action); });
@@ -17,6 +18,33 @@ bind(pause, 'pauseResume');
 bind(blur, 'blur');
 bind(stop, 'stop');
 bind(camera, 'camera');
+
+// Annuler jette l'enregistrement : un premier clic arme le bouton (« Confirmer ? »), le second annule.
+const CANCEL_ARM_MS = 3000;
+let armTimer: ReturnType<typeof setTimeout> | null = null;
+const disarm = (): void => {
+  if (armTimer) clearTimeout(armTimer);
+  armTimer = null;
+  cancel.classList.remove('armed');
+  drawCancel();
+};
+cancel.addEventListener('click', () => {
+  if (cancel.disabled) return;
+  if (armTimer) {
+    disarm();
+    api.action('cancel');
+    return;
+  }
+  cancel.classList.add('armed');
+  drawCancel();
+  armTimer = setTimeout(disarm, CANCEL_ARM_MS);
+});
+function drawCancel(): void {
+  const armed = armTimer !== null;
+  const label = t(armed ? 'bar.cancelConfirm' : 'bar.cancel');
+  cancel.title = label;
+  cancel.querySelector('.text')!.textContent = armed ? label : '';
+}
 
 // Déplacement : glisser par la zone de gauche (poignée, point, durée).
 const grip = document.getElementById('grip') as HTMLSpanElement;
@@ -38,6 +66,7 @@ grip.addEventListener('lostpointercapture', endDrag);
 let lastView: BarView = { state: 'idle', elapsedMs: 0, compact: false, bubble: 'none' };
 
 function draw(v: BarView): void {
+  if (v.state !== lastView.state) disarm();
   lastView = v;
   const ui = uiForState(v.state);
   bar.dataset['state'] = v.state;
@@ -54,6 +83,8 @@ function draw(v: BarView): void {
   camera.classList.toggle('off', v.bubble === 'hidden');
   camera.title = t(v.bubble === 'hidden' ? 'bar.cameraShow' : 'bar.cameraHide');
   camera.disabled = !ui.canToggleCamera;
+  cancel.disabled = !ui.canCancel;
+  drawCancel();
 }
 
 initI18n(() => draw(lastView));

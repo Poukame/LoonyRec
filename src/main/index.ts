@@ -174,11 +174,13 @@ app.whenReady().then(async () => {
     lastState = s;
     home.events.state(s);
     const ui = uiForState(s);
+    // Fin d'enregistrement : arrêt (→ assemblage) ou annulation (enregistrement en cours → idle).
+    const ended = s === 'assembling' || (s === 'idle' && uiForState(prev).controls);
     // Arrêt pendant l'édition Blur : l'overlay rend la main (editBlur se résout).
-    if (s === 'assembling' && blurEditing) overlay.hide();
-    // Fin d'enregistrement : les zones Blur (déjà figées dans le journal) sont effacées de l'écran
+    if (ended && blurEditing) overlay.hide();
+    // Les zones Blur (déjà figées dans le journal) sont effacées de l'écran
     // et ne sont pas reprises pour l'enregistrement suivant.
-    if (s === 'assembling') {
+    if (ended) {
       controller.zones = [];
       overlay.showFrames([]);
     }
@@ -296,6 +298,7 @@ app.whenReady().then(async () => {
         break;
       }
       case 'stop': void controller.stop(); break;
+      case 'cancel': void controller.cancel(); break;
       case 'pause': void controller.pause(); break;
       case 'resume': void controller.resume(); break;
       case 'blur': void blurDuringRecording(); break;

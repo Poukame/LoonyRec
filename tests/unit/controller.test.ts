@@ -215,6 +215,45 @@ describe('RecordingController', () => {
     expect(t.c.state).toBe('idle');
   });
 
+  test.each(['recording', 'paused', 'blurEditing'] as const)('cancel from %s: segment closed, session removed, nothing assembled', async (from) => {
+    const t = setup();
+    await t.c.start(cfg);
+    if (from === 'paused') await t.c.pause();
+    if (from === 'blurEditing') await t.c.beginBlurEdit();
+    expect(t.c.state).toBe(from);
+    await t.c.cancel();
+    expect(t.c.state).toBe('idle');
+    expect(t.handles[0].stop).toHaveBeenCalledTimes(1);
+    expect(t.deps.webcam.stopSegment).toHaveBeenCalledTimes(1);
+    expect(t.store.remove).toHaveBeenCalledWith('sess1');
+    expect(t.deps.assemble).not.toHaveBeenCalled();
+    expect(t.deps.events.done).not.toHaveBeenCalled();
+    expect(t.states).not.toContain('assembling');
+    // Un nouvel enregistrement repart de zéro.
+    await t.c.start(cfg);
+    expect(t.c.state).toBe('recording');
+  });
+
+  test('cancel during countdown behaves like stop: nothing created', async () => {
+    const gate = deferred<boolean>();
+    const t = setup({ countdown: vi.fn(() => gate.promise) });
+    const started = t.c.start(cfg);
+    await vi.waitFor(() => expect(t.c.state).toBe('countdown'));
+    await t.c.cancel();
+    await started;
+    expect(t.c.state).toBe('idle');
+    expect(t.store.create).not.toHaveBeenCalled();
+    expect(t.deps.startCapture).not.toHaveBeenCalled();
+  });
+
+  test('cancel when idle is a no-op', async () => {
+    const t = setup();
+    await t.c.cancel();
+    expect(t.c.state).toBe('idle');
+    expect(t.store.remove).not.toHaveBeenCalled();
+    expect(t.deps.events.state).not.toHaveBeenCalled();
+  });
+
   test('refuses to start when output dir is invalid', async () => {
     const t = setup({ validateOutputDir: vi.fn(async () => 'Dossier introuvable') });
     await t.c.start(cfg);

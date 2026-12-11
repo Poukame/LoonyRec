@@ -14,7 +14,7 @@ export interface ControlBar {
   onAction(cb: (button: BarButton) => void): void;
 }
 
-const BUTTONS: BarButton[] = ['pauseResume', 'blur', 'stop', 'camera'];
+const BUTTONS: BarButton[] = ['pauseResume', 'blur', 'stop', 'camera', 'cancel'];
 const DRAG_TICK_MS = 16; // ≈ 60 Hz
 
 /** Barre de commandes flottante (BAR_SIZE, ou DISCREET_BAR_SIZE en variante discrète), sans bordure, toujours au premier plan. */

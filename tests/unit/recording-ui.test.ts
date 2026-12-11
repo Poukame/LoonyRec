@@ -126,6 +126,19 @@ describe('caméra (bulle masquable)', () => {
   });
 });
 
+describe('annuler', () => {
+  test('seulement pendant un enregistrement en cours (pas au compte à rebours ni à l\'assemblage)', () => {
+    for (const s of ['recording', 'paused', 'blurEditing'] as const) {
+      expect(uiForState(s).canCancel).toBe(true);
+      expect(actionFor('cancel', s)).toBe('cancel');
+    }
+    for (const s of ['idle', 'countdown', 'assembling'] as const) {
+      expect(uiForState(s).canCancel).toBe(false);
+      expect(actionFor('cancel', s)).toBeNull();
+    }
+  });
+});
+
 describe('formatElapsed', () => {
   test.each([[0, '00:00'], [999, '00:00'], [61_000, '01:01'], [599_999, '09:59'], [3_725_000, '62:05'], [-5, '00:00'], [Number.NaN, '00:00']])(
     '%d ms → %s', (ms, text) => expect(formatElapsed(ms)).toBe(text));

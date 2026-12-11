@@ -78,6 +78,13 @@ export class RecordingController {
     return this.enqueue(() => this.doStop());
   }
 
+  /** Abandonne l'enregistrement : rien n'est assemblé, la session (segments compris) est supprimée. */
+  cancel(): Promise<void> {
+    // Comme stop() : pendant le compte à rebours, débloque le start en attente (rien n'est encore écrit).
+    if (this.pendingStart) this.pendingStart.cancel();
+    return this.enqueue(() => this.doCancel());
+  }
+
   beginBlurEdit(): Promise<void> {
     return this.enqueue(async () => {
       if (this.current === 'recording') await this.closeSegment();
@@ -269,6 +276,19 @@ export class RecordingController {
   private stopTicker(): void {
     if (this.ticker) clearInterval(this.ticker);
     this.ticker = null;
+  }
+
+  private async doCancel(): Promise<void> {
+    const s = this.session;
+    if (!s || (this.current !== 'recording' && this.current !== 'paused' && this.current !== 'blurEditing')) return;
+    try {
+      if (this.current === 'recording') await this.closeSegment();
+    } finally {
+      this.stopTicker();
+      this.session = null;
+      await this.deps.store.remove(s.id).catch((e: unknown) => console.error('[recording] suppression session annulée :', e));
+      this.setState('idle');
+    }
   }
 
   private async doStop(): Promise<void> {

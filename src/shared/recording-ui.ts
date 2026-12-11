@@ -2,15 +2,15 @@ import { clampRectInside, placeControlBar } from './geometry';
 import type { DisplayInfo, Rect, RecState, Settings, Size } from './types';
 
 /** Barre de commandes complète et variante discrète (icônes seules). */
-export const BAR_SIZE: Size = { w: 340, h: 48 };
-export const DISCREET_BAR_SIZE: Size = { w: 168, h: 32 };
+export const BAR_SIZE: Size = { w: 450, h: 48 };
+export const DISCREET_BAR_SIZE: Size = { w: 204, h: 32 };
 const DISCREET_MARGIN = 12;
 
 /** Ce que la barre, le tray et les raccourcis peuvent demander. */
-export type ControlInput = 'startStop' | 'pauseResume' | 'blur' | 'stop' | 'camera';
-export type ControlAction = 'start' | 'stop' | 'pause' | 'resume' | 'blur' | 'toggleCamera';
+export type ControlInput = 'startStop' | 'pauseResume' | 'blur' | 'stop' | 'camera' | 'cancel';
+export type ControlAction = 'start' | 'stop' | 'pause' | 'resume' | 'blur' | 'toggleCamera' | 'cancel';
 /** Boutons de la barre (renderer → main). */
-export type BarButton = 'pauseResume' | 'blur' | 'stop' | 'camera';
+export type BarButton = 'pauseResume' | 'blur' | 'stop' | 'camera' | 'cancel';
 /** Bulle caméra de l'enregistrement : aucune (pas de caméra), affichée ou masquée. */
 export type BubbleView = 'none' | 'shown' | 'hidden';
 /** État affiché par la barre (main → renderer). */
@@ -52,6 +52,8 @@ export interface RecordingUi {
   canStop: boolean;
   /** Masquer / réafficher la bulle caméra (s'il y en a une). */
   canToggleCamera: boolean;
+  /** Abandonner l'enregistrement (rien n'est gardé). */
+  canCancel: boolean;
 }
 
 const LIVE: RecState[] = ['recording', 'paused', 'blurEditing'];
@@ -66,6 +68,7 @@ export function uiForState(s: RecState): RecordingUi {
     canBlur: s === 'recording' || s === 'paused',
     canStop: s === 'countdown' || LIVE.includes(s),
     canToggleCamera: LIVE.includes(s),
+    canCancel: LIVE.includes(s),
   };
 }
 
@@ -78,6 +81,7 @@ export function actionFor(input: ControlInput, s: RecState): ControlAction | nul
     case 'pauseResume': return s === 'recording' ? 'pause' : s === 'paused' ? 'resume' : null;
     case 'blur': return ui.canBlur ? 'blur' : null;
     case 'camera': return ui.canToggleCamera ? 'toggleCamera' : null;
+    case 'cancel': return ui.canCancel ? 'cancel' : null;
   }
 }
 

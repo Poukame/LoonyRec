@@ -51,6 +51,8 @@ button {
   border: 1px solid #333743;
   border-radius: 8px;
   cursor: pointer;
+  flex: none;
+  white-space: nowrap;
 }
 button:hover:not(:disabled) { border-color: #9096a6; }
 button:disabled { opacity: 0.45; cursor: default; }
@@ -63,6 +65,15 @@ button:focus-visible { outline: 2px solid #7d6ff0; outline-offset: 1px; }
 #blur .icon { border: 2px dashed currentColor; border-radius: 2px; box-sizing: border-box; }
 #stop .icon { background: currentColor; border-radius: 2px; width: 10px; height: 10px; }
 button.icon-only { width: 32px; padding: 0; justify-content: center; }
+/* Annuler : une croix ; armé (attente de confirmation), le bouton s'élargit et affiche « Confirmer ? ». */
+#cancel .icon::before, #cancel .icon::after {
+  content: ''; position: absolute; left: -1px; top: 5px; width: 14px; height: 2px; background: currentColor;
+}
+#cancel .icon::before { transform: rotate(45deg); }
+#cancel .icon::after { transform: rotate(-45deg); }
+#cancel.armed { width: auto; padding: 0 9px; background: #e67e22; border-color: #e67e22; color: #16171b; font-weight: 600; }
+#cancel .text:empty { display: none; }
+#bar:not(.compact) #cancel.armed .icon { display: none; }
 /* Bulle caméra : un rond ; barré quand elle est masquée. */
 #camera .icon { border: 2px solid currentColor; border-radius: 50%; box-sizing: border-box; }
 #camera.off { color: #9096a6; }
@@ -77,3 +88,4 @@ button.icon-only { width: 32px; padding: 0; justify-content: center; }
 #bar.compact #time { display: none; }
 #bar.compact .status { flex: 0 0 auto; }
 #bar.compact button { height: 24px; width: 32px; padding: 0; justify-content: center; }
+#bar.compact #cancel.armed { width: 32px; padding: 0; }
