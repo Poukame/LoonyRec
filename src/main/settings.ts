@@ -9,7 +9,7 @@ export function defaultSettings(desktopDir: string): Settings {
   return {
     language: DEFAULT_LOCALE,
     outputDir: desktopDir,
-    shortcuts: { startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B' },
+    shortcuts: { startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B', camera: 'CommandOrControl+Shift+C' },
     singleScreenBar: 'hidden',
     separateWebcamFile: true,
     last: {

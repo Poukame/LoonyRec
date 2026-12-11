@@ -7,7 +7,7 @@ import { loadSettings, saveSettings } from './settings';
 
 const MODES: CaptureMode[] = ['fullscreen', 'window', 'zone', 'webcam'];
 const BARS = ['hidden', 'discreet'];
-const SHORTCUT_KEYS: Array<keyof Shortcuts> = ['startStop', 'pauseResume', 'blur'];
+const SHORTCUT_KEYS: Array<keyof Shortcuts> = ['startStop', 'pauseResume', 'blur', 'camera'];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';

@@ -1,14 +1,14 @@
 import { globalShortcut } from 'electron';
 import type { Shortcuts } from '../shared/types';
 
-export interface ShortcutHandlers { startStop(): void; pauseResume(): void; blur(): void }
+export interface ShortcutHandlers { startStop(): void; pauseResume(): void; blur(): void; camera(): void }
 export interface ShortcutRegistry {
   register(accelerator: string, cb: () => void): boolean;
   unregister(accelerator: string): void;
   isRegistered(accelerator: string): boolean;
 }
 
-const KEYS: Array<keyof Shortcuts> = ['startStop', 'pauseResume', 'blur'];
+const KEYS: Array<keyof Shortcuts> = ['startStop', 'pauseResume', 'blur', 'camera'];
 
 function tryRegister(gs: ShortcutRegistry, accelerator: string, cb: () => void): boolean {
   try {

@@ -19,7 +19,7 @@ describe('settings', () => {
   test('defaults', () => {
     const s = defaultSettings('/home/u/Desktop');
     expect(s.outputDir).toBe('/home/u/Desktop');
-    expect(s.shortcuts).toEqual({ startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B' });
+    expect(s.shortcuts).toEqual({ startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B', camera: 'CommandOrControl+Shift+C' });
     expect(s.singleScreenBar).toBe('hidden');
     expect(s.last.bubble.size).toBe(220);
     expect(s.last.mode).toBe('fullscreen');
@@ -138,7 +138,7 @@ describe('settings', () => {
     expect(keyEventToAccelerator(ev('+', { shiftKey: true }))).toBeNull();
   });
   test('findDuplicateShortcuts', () => {
-    expect(findDuplicateShortcuts({ startStop: 'F9', pauseResume: 'F9', blur: 'F10' })).toEqual(['startStop', 'pauseResume']);
-    expect(findDuplicateShortcuts({ startStop: 'F8', pauseResume: 'F9', blur: 'F10' })).toEqual([]);
+    expect(findDuplicateShortcuts({ startStop: 'F9', pauseResume: 'F9', blur: 'F10', camera: 'F11' })).toEqual(['startStop', 'pauseResume']);
+    expect(findDuplicateShortcuts({ startStop: 'F8', pauseResume: 'F9', blur: 'F10', camera: 'F11' })).toEqual([]);
   });
 });

@@ -414,6 +414,7 @@ app.whenReady().then(async () => {
     startStop: () => control('startStop'),
     pauseResume: () => control('pauseResume'),
     blur: () => control('blur'),
+    camera: () => control('camera'),
   };
   const shortcuts = createShortcutKeeper((s: Shortcuts) => {
     const refused = applyShortcuts(s, shortcutHandlers);

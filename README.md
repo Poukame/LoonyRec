@@ -40,6 +40,7 @@ Can be changed in Settings. A shortcut must include Ctrl, Alt or Super (Shift al
 | Start / stop | `CommandOrControl+Shift+R` |
 | Pause / resume | `CommandOrControl+Shift+P` |
 | Blur | `CommandOrControl+Shift+B` |
+| Hide / show the camera bubble | `CommandOrControl+Shift+C` |
 
 ## While recording
 

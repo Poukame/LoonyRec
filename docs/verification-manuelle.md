@@ -25,7 +25,7 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 11. **`top` pendant un enregistrement plein écran avec Claude Code.** Claude Code doit rester fluide. Note la charge CPU (environ 1,6 cœur sur 8 mesuré avec la fausse caméra).
 12. **Vrais clics sur la barre** (Pause, Reprendre, Blur, Stop). Le focus doit rester sur l'appli filmée. La barre se déplace en la glissant par sa partie gauche et garde sa place à l'enregistrement suivant.
 13. **Notification « Vidéo prête »** avec le nom du fichier. « Ouvrir le dossier » fonctionne.
-14. **Raccourcis Ctrl+Maj+R / P / B.** Ils fonctionnent quand une autre appli a le focus. Ctrl+Maj+R relance aussi un enregistrement depuis la vue « Vidéo prête ».
+14. **Raccourcis Ctrl+Maj+R / P / B / C.** Ils fonctionnent quand une autre appli a le focus. Ctrl+Maj+R relance aussi un enregistrement depuis la vue « Vidéo prête ».
 15. **Débrancher la caméra USB pendant un enregistrement.**
     - Un message s'affiche, la bulle disparaît (elle ne reste pas figée) et l'enregistrement continue.
     - En rebranchant la caméra puis en la re-sélectionnant, la bulle revient.
@@ -53,7 +53,7 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 
 ## Ajouts de décembre 2026 (bulle masquable, zone mémorisée, Annuler, webcam séparée)
 
-32. **Masquer la bulle pendant un enregistrement plein écran** (bouton rond de la barre, ou menu de l'icône de notification).
+32. **Masquer la bulle pendant un enregistrement plein écran** (Ctrl+Maj+C, bouton rond de la barre, ou menu de l'icône de notification).
     - La bulle disparaît de l'écran et de la vidéo principale ; les clics passent à travers son emplacement.
     - Le fichier `_webcam.mp4` reste continu (pas d'image figée pendant le passage masqué).
     - La réafficher fonctionne ; au prochain enregistrement, elle est de nouveau visible.

@@ -5,7 +5,7 @@ export interface Size { w: number; h: number }
 export type CaptureMode = 'fullscreen' | 'window' | 'zone' | 'webcam';
 export type CaptureEncoder = 'h264_vaapi' | 'libx264';
 export type RecState = 'idle' | 'countdown' | 'recording' | 'paused' | 'blurEditing' | 'assembling';
-export interface Shortcuts { startStop: string; pauseResume: string; blur: string }
+export interface Shortcuts { startStop: string; pauseResume: string; blur: string; camera: string }
 export interface Settings {
   /** Langue de l'interface (en_US par défaut). */
   language: Locale;

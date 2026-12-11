@@ -84,6 +84,7 @@ const SHORTCUT_KEYS: Record<keyof Shortcuts, MessageKey> = {
   startStop: 'shortcut.startStop',
   pauseResume: 'shortcut.pauseResume',
   blur: 'shortcut.blur',
+  camera: 'shortcut.camera',
 };
 /** Actions à raccourci, dans l'ordre d'affichage. */
 export const SHORTCUT_FIELDS = Object.keys(SHORTCUT_KEYS) as Array<keyof Shortcuts>;

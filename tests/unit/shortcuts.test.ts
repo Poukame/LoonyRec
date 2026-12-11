@@ -20,23 +20,25 @@ function fakeRegistry(taken: string[] = []) {
   };
 }
 
-const S = { startStop: 'Ctrl+R', pauseResume: 'Ctrl+P', blur: 'Ctrl+B' };
-const handlers = () => ({ startStop: vi.fn(), pauseResume: vi.fn(), blur: vi.fn() });
+const S = { startStop: 'Ctrl+R', pauseResume: 'Ctrl+P', blur: 'Ctrl+B', camera: 'Ctrl+C' };
+const handlers = () => ({ startStop: vi.fn(), pauseResume: vi.fn(), blur: vi.fn(), camera: vi.fn() });
 
 describe('applyShortcuts', () => {
-  test('inscrit les trois raccourcis et appelle le bon gestionnaire', () => {
+  test('inscrit les quatre raccourcis et appelle le bon gestionnaire', () => {
     const gs = fakeRegistry();
     const h = handlers();
     expect(createShortcuts(gs).apply(S, h)).toEqual([]);
     gs.mine.get('Ctrl+P')!();
     expect(h.pauseResume).toHaveBeenCalledTimes(1);
     expect(h.startStop).not.toHaveBeenCalled();
+    gs.mine.get('Ctrl+C')!();
+    expect(h.camera).toHaveBeenCalledTimes(1);
   });
 
   test('renvoie ceux refusés (pris ailleurs ou invalides)', () => {
     const gs = fakeRegistry(['Ctrl+B']);
     expect(createShortcuts(gs).apply({ ...S, startStop: 'bad' }, handlers())).toEqual(['startStop', 'blur']);
-    expect([...gs.mine.keys()]).toEqual(['Ctrl+P']);
+    expect([...gs.mine.keys()]).toEqual(['Ctrl+P', 'Ctrl+C']);
   });
 
   test('ré-application : retire les anciens, garde les raccourcis des autres modules (Échap)', () => {
@@ -45,7 +47,7 @@ describe('applyShortcuts', () => {
     const sc = createShortcuts(gs);
     sc.apply(S, handlers());
     expect(sc.apply({ ...S, startStop: 'Ctrl+X' }, handlers())).toEqual([]);
-    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+P', 'Ctrl+X', 'Escape']);
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+C', 'Ctrl+P', 'Ctrl+X', 'Escape']);
   });
 
   test('échange de deux raccourcis', () => {
@@ -73,7 +75,7 @@ describe('refused (sonde des raccourcis modifiés)', () => {
     sc.apply(S, handlers());
     expect(sc.refused({ ...S, startStop: 'Ctrl+P', pauseResume: 'Ctrl+R' }, ['startStop', 'pauseResume'])).toEqual([]);
     expect(gs.unregister).not.toHaveBeenCalled();
-    expect(gs.mine.size).toBe(3);
+    expect(gs.mine.size).toBe(4);
   });
 
   test('accélérateur invalide → refusé', () => {
@@ -121,7 +123,7 @@ describe('suspension pendant la saisie d\'un raccourci (Réglages)', () => {
     k.suspend();
     expect([...gs.mine.keys()]).toEqual(['Escape']); // presser Ctrl+R dans le champ ne démarre rien
     expect(k.resume()).toEqual([]);
-    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+P', 'Ctrl+R', 'Escape']);
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+C', 'Ctrl+P', 'Ctrl+R', 'Escape']);
     gs.mine.get('Ctrl+R')!();
     expect(h.startStop).toHaveBeenCalledTimes(1);
   });
@@ -134,7 +136,7 @@ describe('suspension pendant la saisie d\'un raccourci (Réglages)', () => {
     k.sync({ ...S, blur: 'Ctrl+K' });
     expect(gs.mine.size).toBe(0);
     k.resume();
-    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+K', 'Ctrl+P', 'Ctrl+R']);
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+C', 'Ctrl+K', 'Ctrl+P', 'Ctrl+R']);
   });
 
   test('suspend/resume répétés sont sans effet ; resume rend les raccourcis refusés', () => {
@@ -145,7 +147,7 @@ describe('suspension pendant la saisie d\'un raccourci (Réglages)', () => {
     k.suspend(); k.suspend();
     expect(k.resume()).toEqual(['pauseResume']);
     expect(k.resume()).toEqual([]);
-    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+R']);
+    expect([...gs.mine.keys()].sort()).toEqual(['Ctrl+B', 'Ctrl+C', 'Ctrl+R']);
   });
 });
 
