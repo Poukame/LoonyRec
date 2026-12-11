@@ -51,6 +51,16 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 24. Un raccourci déjà pris par une autre appli affiche « Ce raccourci est déjà utilisé par une autre application ».
 25. Les vignettes des fenêtres sont correctes, et les fenêtres de LoonyRec (bulle, barre, sélection) n'y figurent pas.
 
+## Ajouts de décembre 2026 (bulle masquable, zone mémorisée, Annuler, webcam séparée)
+
+32. **Masquer la bulle pendant un enregistrement plein écran** (bouton rond de la barre, ou menu de l'icône de notification).
+    - La bulle disparaît de l'écran et de la vidéo principale ; les clics passent à travers son emplacement.
+    - Le fichier `_webcam.mp4` reste continu (pas d'image figée pendant le passage masqué).
+    - La réafficher fonctionne ; au prochain enregistrement, elle est de nouveau visible.
+33. **Zone mémorisée.** Choisis une zone, ferme LoonyRec, relance : la zone est reprise (dimensions affichées). Débranche l'écran où elle se trouvait : elle n'est pas reprise.
+34. **Annuler.** Un clic sur la croix affiche « Confirmer ? » ; sans second clic, le bouton redevient une croix au bout de 3 s. Un double clic ramène à l'accueil : aucun MP4 créé, aucune session à reprendre au redémarrage. Tester aussi en pause et pendant l'édition du flou.
+35. **Réglage « Enregistrer aussi la caméra dans une vidéo séparée » décoché.** Plein écran + caméra : un seul MP4 (bulle visible dedans), l'assemblage est plus court. En mode « Webcam seule », la vidéo de la caméra est toujours produite.
+
 ## Extension Blur (dans ton navigateur Chromium)
 
 Compile l'extension avec `npm run build:ext`. Ouvre ensuite `chrome://extensions`, active le mode développeur et clique « Charger l'extension non empaquetée » en choisissant le dossier `extension/dist`.
