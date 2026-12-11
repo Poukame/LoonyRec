@@ -162,6 +162,19 @@ describe('home handlers', () => {
     expect(st.last.mode).toBe('zone');
   });
 
+  test('saveSettings : dernière zone enregistrée, effacée, ou refusée si invalide', async () => {
+    const { h } = setup();
+    const zone = { x: 0, y: 0, w: 800, h: 600 };
+    expect(await h.saveSettings({ last: { zone } })).toEqual({ ok: true });
+    expect((await stored()).last.zone).toEqual(zone);
+    for (const bad of [{ x: 0, y: 0, w: 2, h: 600 }, { x: 0.5, y: 0, w: 800, h: 600 }, 'x', 5]) {
+      expect((await h.saveSettings({ last: { zone: bad } } as never)).ok, JSON.stringify(bad)).toBe(false);
+    }
+    expect((await stored()).last.zone).toEqual(zone);
+    expect(await h.saveSettings({ last: { zone: null } })).toEqual({ ok: true });
+    expect((await stored()).last.zone).toBeNull();
+  });
+
   test('saveSettings : langue enregistrée', async () => {
     const { h } = setup();
     expect(await h.saveSettings({ language: 'fr_FR' })).toEqual({ ok: true });

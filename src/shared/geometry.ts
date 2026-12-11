@@ -162,6 +162,22 @@ export function isDrawableZone(r: Rect): boolean {
   return r.w >= MIN_ZONE_SIZE && r.h >= MIN_ZONE_SIZE
 }
 
+/** Zone lue d'une source non fiable (réglages, renderer) : rectangle d'entiers dessinable, sinon null. */
+export function parseZone(v: unknown): Rect | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const { x, y, w, h } = v as Record<string, unknown>
+  if (![x, y, w, h].every((n) => typeof n === 'number' && Number.isSafeInteger(n))) return null
+  const r = { x: x as number, y: y as number, w: w as number, h: h as number }
+  return isDrawableZone(r) ? r : null
+}
+
+/** La zone tient-elle dans l'ensemble des écrans (leur rectangle englobant) ? */
+export function zoneFitsScreens(zone: Rect, screens: Rect[]): boolean {
+  if (screens.length === 0) return false
+  const u = unionRect(screens)
+  return zone.x >= u.x && zone.y >= u.y && zone.x + zone.w <= u.x + u.w && zone.y + zone.h <= u.y + u.h
+}
+
 /** Rectangle du cadre pointillé d'une zone : la zone réduite de FRAME_INSET de chaque côté. */
 export function frameRect(zone: Rect): Rect {
   return { x: zone.x + FRAME_INSET, y: zone.y + FRAME_INSET, w: zone.w - 2 * FRAME_INSET, h: zone.h - 2 * FRAME_INSET }

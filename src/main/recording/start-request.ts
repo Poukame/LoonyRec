@@ -1,6 +1,6 @@
 import { defaultDisplayId, overlayBusy, type StartRequest } from '../../shared/home-model';
 import { t } from '../../shared/i18n';
-import { evenRect, intersect, isDrawableZone, unionRect } from '../../shared/geometry';
+import { evenRect, intersect, isDrawableZone, parseZone, zoneFitsScreens } from '../../shared/geometry';
 import type { CaptureMode, DisplayInfo, Rect, RecState } from '../../shared/types';
 
 const MODES: CaptureMode[] = ['fullscreen', 'window', 'zone', 'webcam'];
@@ -19,16 +19,6 @@ function bool(v: unknown, what: string): boolean {
   if (typeof v !== 'boolean') return fail(t('start.invalidField', { what }));
   return v;
 }
-
-function intRect(v: unknown): Rect | null {
-  if (!isObj(v)) return null;
-  const { x, y, w, h } = v;
-  const ok = [x, y, w, h].every((n) => typeof n === 'number' && Number.isSafeInteger(n));
-  return ok ? { x: x as number, y: y as number, w: w as number, h: h as number } : null;
-}
-
-const within = (r: Rect, outer: Rect): boolean =>
-  r.x >= outer.x && r.y >= outer.y && r.x + r.w <= outer.x + outer.w && r.y + r.h <= outer.y + outer.h;
 
 /**
  * Valide la demande de démarrage envoyée par l'accueil (donnée du renderer, non fiable) et n'en garde
@@ -56,9 +46,9 @@ export function parseStartRequest(raw: unknown, displays: DisplayInfo[]): StartR
     if (typeof xid !== 'number' || !Number.isSafeInteger(xid) || xid <= 0) return fail(t('start.pickWindow'));
     req.windowXid = xid;
   } else if (mode === 'zone') {
-    const zone = intRect(raw['zone']);
-    if (!zone || !isDrawableZone(zone)) return fail(t('start.pickZone'));
-    if (displays.length === 0 || !within(zone, unionRect(displays.map((d) => d.bounds)))) return fail(t('start.zoneOutside'));
+    const zone = parseZone(raw['zone']);
+    if (!zone) return fail(t('start.pickZone'));
+    if (!zoneFitsScreens(zone, displays.map((d) => d.bounds))) return fail(t('start.zoneOutside'));
     req.zone = zone;
   } else if (cameraId === null) {
     return fail(t('start.pickCamera'));

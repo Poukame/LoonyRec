@@ -3,6 +3,7 @@ import {
   canStart, defaultDisplayId, overlayBusy, patchLast, shortcutLabel, shortcutStartBlocker, subPickers, type StartRequest, type WindowInfo,
 } from '../../../shared/home-model';
 import { t, type MessageKey } from '../../../shared/i18n';
+import { zoneFitsScreens } from '../../../shared/geometry';
 import type { CaptureMode, DisplayInfo, RecState, Rect, Settings } from '../../../shared/types';
 import { recoveryBanner } from './recovery';
 
@@ -90,7 +91,10 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     let zoneCount = zones0.length;
     let windows: WindowInfo[] = [];
     let windowXid: number | null = ctx.pick.windowXid;
-    let zone: Rect | null = ctx.pick.zone;
+    // Zone de cette session, sinon la dernière mémorisée, si elle tient encore dans les écrans branchés.
+    const remembered = ctx.pick.zone ?? settings.last.zone;
+    let zone: Rect | null = remembered && zoneFitsScreens(remembered, displays.map((d) => d.bounds)) ? remembered : null;
+    ctx.pick.zone = zone;
     let windowGone = false;
     let windowsError = '';
     // Sélection de zone / édition Blur ouvertes : Démarrer est désactivé (leurs zones seraient perdues).
@@ -160,7 +164,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
         const pick = el('button', { type: 'button', class: 'secondary' }, t('setup.pickZone'));
         pick.addEventListener('click', () => {
           pick.disabled = true;
-          overlayTask(ctx.api.selectZone()).then((r) => { if (r) { zone = ctx.pick.zone = r; } drawSub(); refreshStart(); },
+          overlayTask(ctx.api.selectZone()).then((r) => { if (r) { zone = ctx.pick.zone = r; update({ zone: r }); } drawSub(); refreshStart(); },
             (e: unknown) => { showError(e instanceof Error ? e.message : String(e)); pick.disabled = false; });
         });
         sub.append(el('div', { class: 'row' }, pick, dims));

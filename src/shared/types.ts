@@ -18,6 +18,8 @@ export interface Settings {
     bubble: { x: number; y: number; size: number }; backgroundBlur: boolean;
     /** Intensité du flou d'arrière-plan, 0–100. */
     blurStrength: number;
+    /** Dernière zone choisie (mode Zone, coordonnées écran), gardée d'un lancement à l'autre. */
+    zone: Rect | null;
   };
 }
 export interface DisplayInfo { id: number; bounds: Rect; internal: boolean; label: string }

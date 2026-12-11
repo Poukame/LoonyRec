@@ -2,6 +2,7 @@ import { readFile, writeFile, rename, stat, access, constants } from 'node:fs/pr
 import { join } from 'node:path';
 import type { Settings } from '../shared/types';
 import { BLUR_STRENGTH_DEFAULT, isBlurStrength } from '../shared/blur';
+import { parseZone } from '../shared/geometry';
 import { DEFAULT_LOCALE, isLocale, t } from '../shared/i18n';
 
 export function defaultSettings(desktopDir: string): Settings {
@@ -15,6 +16,7 @@ export function defaultSettings(desktopDir: string): Settings {
       mode: 'fullscreen', displayId: null,
       bubble: { x: 40, y: 40, size: 220 }, backgroundBlur: true,
       blurStrength: BLUR_STRENGTH_DEFAULT,
+      zone: null,
     },
   };
 }
@@ -44,11 +46,15 @@ const BARS = ['hidden', 'discreet'];
 export async function loadSettings(file: string, desktopDir: string): Promise<Settings> {
   const defaults = defaultSettings(desktopDir);
   try {
-    const s = deepMerge(defaults, JSON.parse(await readFile(file, 'utf8')));
+    const raw: unknown = JSON.parse(await readFile(file, 'utf8'));
+    const s = deepMerge(defaults, raw);
     if (!MODES.includes(s.last.mode)) s.last.mode = defaults.last.mode;
     if (!BARS.includes(s.singleScreenBar)) s.singleScreenBar = defaults.singleScreenBar;
     if (!isLocale(s.language)) s.language = defaults.language;
     if (!isBlurStrength(s.last.blurStrength)) s.last.blurStrength = defaults.last.blurStrength;
+    // deepMerge ne garde pas d'objet pour une valeur par défaut null : la zone est relue et validée ici.
+    const rawLast = isObject(raw) && isObject(raw['last']) ? raw['last'] : {};
+    s.last.zone = parseZone(rawLast['zone']);
     return s;
   } catch {
     return defaults;

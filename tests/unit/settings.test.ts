@@ -61,6 +61,22 @@ describe('settings', () => {
       expect(await loadSettings(f, '/d'), c).toEqual(def);
     }
   });
+  test('dernière zone : relue si valide, null sinon', async () => {
+    const d = await tmp();
+    const f = join(d, 'z.json');
+    for (const [c, want] of [
+      ['{"last":{"zone":{"x":10,"y":20,"w":640,"h":480}}}', { x: 10, y: 20, w: 640, h: 480 }],
+      ['{"last":{"zone":null}}', null],
+      ['{}', null],
+      ['{"last":{"zone":{"x":10,"y":20,"w":4,"h":480}}}', null],     // trop petite
+      ['{"last":{"zone":{"x":1.5,"y":20,"w":640,"h":480}}}', null],  // pas entière
+      ['{"last":{"zone":[1,2,3,4]}}', null],
+      ['{"last":{"zone":"x"}}', null],
+    ] as const) {
+      await writeFile(f, c);
+      expect((await loadSettings(f, '/d')).last.zone, c).toEqual(want);
+    }
+  });
   test('save then load roundtrip', async () => {
     const f = join(await tmp(), 's.json');
     const s = defaultSettings('/d'); s.outputDir = '/zz';

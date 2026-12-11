@@ -1,5 +1,6 @@
 import type { CaptureMode, Settings, Shortcuts } from '../shared/types';
 import { isBlurStrength } from '../shared/blur';
+import { parseZone } from '../shared/geometry';
 import { isLocale, t } from '../shared/i18n';
 import type { SettingsPatch } from '../shared/home-model';
 import { loadSettings, saveSettings } from './settings';
@@ -57,6 +58,11 @@ export function applyPatch(current: Settings, patch: unknown): PatchResult {
     if (l['systemAudio'] !== undefined) { if (typeof l['systemAudio'] !== 'boolean') return bad('systemAudio'); next.last.systemAudio = l['systemAudio']; }
     if (l['backgroundBlur'] !== undefined) { if (typeof l['backgroundBlur'] !== 'boolean') return bad('backgroundBlur'); next.last.backgroundBlur = l['backgroundBlur']; }
     if (l['blurStrength'] !== undefined) { if (!isBlurStrength(l['blurStrength'])) return bad('blurStrength'); next.last.blurStrength = l['blurStrength']; }
+    if (l['zone'] !== undefined) {
+      const zone = l['zone'] === null ? null : parseZone(l['zone']);
+      if (l['zone'] !== null && !zone) return bad('zone');
+      next.last.zone = zone;
+    }
     if (l['mode'] !== undefined) { if (!MODES.includes(l['mode'] as CaptureMode)) return bad('mode'); next.last.mode = l['mode'] as CaptureMode; }
   }
   return { ok: true, settings: next };
