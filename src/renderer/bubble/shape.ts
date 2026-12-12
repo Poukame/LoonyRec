@@ -14,6 +14,7 @@ const f = (v: number): string => String(Math.round(v * 100) / 100);
  */
 export function shapePath(shape: BubbleShape, w: number, h: number): string {
   if (w <= 0 || h <= 0) return 'M0 0Z';
+  if (shape === 'cutout') return `M0 0H${f(w)}V${f(h)}H0Z`; // pas de découpe : la transparence vient du masque
   if (shape === 'portrait' || shape === 'landscape') {
     const r = Math.min(w, h) * PORTRAIT_RADIUS;
     return `M${f(r)} 0H${f(w - r)}A${f(r)} ${f(r)} 0 0 1 ${f(w)} ${f(r)}V${f(h - r)}`

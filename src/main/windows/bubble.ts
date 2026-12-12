@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { BrowserWindow, screen } from 'electron';
 import type { ControllerDeps } from '../recording/controller';
 import { bubbleDims, constrainBubble, dragBubble, resizeBubble, type BubbleGeometry } from '../../shared/geometry';
-import { parseBubbleLook, type BubbleLook } from '../../shared/bubble-look';
+import { clickThrough, parseBubbleLook, type BubbleLook } from '../../shared/bubble-look';
 import { IPC } from '../../shared/ipc';
 import { BLUR_QUALITY_DEFAULT, BLUR_STRENGTH_DEFAULT, clampBlurStrength, isBlurQuality, type BlurQuality } from '../../shared/blur';
 import type { Rect } from '../../shared/types';
@@ -20,6 +20,8 @@ export interface BubbleWindow {
   setLook(look: BubbleLook): void;
   /** true : bulle invisible et traversée par la souris ; la caméra continue de filmer (fichier webcam complet). */
   setConcealed(on: boolean): void;
+  /** Enregistrement en cours (compte à rebours compris, pause exclue) : la forme Détouré laisse alors passer les clics. */
+  setRecording(active: boolean): void;
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
   getGeometry(): { x: number; y: number; size: number };
   webcam: ControllerDeps['webcam'];                // startSegment/stopSegment via IPC
@@ -157,6 +159,8 @@ export function createBubbleWindow(
   let blurStrength = BLUR_STRENGTH_DEFAULT;
   let blurQuality: BlurQuality = isBlurQuality(initialQuality) ? initialQuality : BLUR_QUALITY_DEFAULT;
   let concealed = false;
+  let recording = false;
+  let ignoringMouse = false;
   const lostListeners: (() => void)[] = [];
   let look = parseBubbleLook(initialLook);
 
@@ -207,6 +211,14 @@ export function createBubbleWindow(
     if (!force && g.x === geom.x && g.y === geom.y && g.size === geom.size) return;
     geom = g;
     if (!win.isDestroyed()) win.setBounds(toRect(g));
+  };
+  /** Clics traversants selon la règle partagée (masquée, ou détourée pendant l'enregistrement). */
+  const syncMouse = (): void => {
+    const on = clickThrough({ concealed, shape: look.shape, recording });
+    if (on === ignoringMouse || win.isDestroyed()) return;
+    ignoringMouse = on;
+    if (on) endDrag();
+    win.setIgnoreMouseEvents(on);
   };
   const sendState = (): void => {
     if (win.isDestroyed()) return;
@@ -312,16 +324,21 @@ export function createBubbleWindow(
         apply(constrainBubble(g, constraint ?? displayOf(g), look.shape), true);
         onGeometry({ ...geom });
       }
+      syncMouse();
       if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetLook, look);
     },
     setConcealed(on) {
       if (on === concealed) return;
       concealed = on;
       if (on) endDrag();
-      if (win.isDestroyed()) return;
       // Pas de win.hide() : une fenêtre cachée cesserait de produire les images de la webcam.
-      win.setIgnoreMouseEvents(on);
-      win.webContents.send(IPC.bubbleSetConcealed, on);
+      syncMouse();
+      if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetConcealed, on);
+    },
+    setRecording(active) {
+      if (active === recording) return;
+      recording = active;
+      syncMouse();
     },
     setConstraint(rect) {
       constraint = rect;

@@ -9,7 +9,8 @@ export interface WebcamRecorder {
   stop(): Promise<void>;
 }
 
-export function createWebcamRecorder(canvas: HTMLCanvasElement, sendChunk: (index: number, data: ArrayBuffer) => void): WebcamRecorder {
+/** `source` : canvas à enregistrer, relu au démarrage de chaque segment. */
+export function createWebcamRecorder(source: () => HTMLCanvasElement, sendChunk: (index: number, data: ArrayBuffer) => void): WebcamRecorder {
   let rec: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let sending: Promise<void> = Promise.resolve();
@@ -32,7 +33,7 @@ export function createWebcamRecorder(canvas: HTMLCanvasElement, sendChunk: (inde
   return {
     async start(index) {
       await stop();
-      stream = canvas.captureStream(30);
+      stream = source().captureStream(30);
       const r = new MediaRecorder(stream, { mimeType: MIME, videoBitsPerSecond: BITRATE });
       rec = r;
       sending = Promise.resolve();

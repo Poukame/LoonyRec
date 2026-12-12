@@ -95,3 +95,10 @@ describe('landscape (16:9) bubble geometry', () => {
   test('dragBubble keeps a landscape bubble inside the bounds', () =>
     expect(dragBubble({ x: 1915, y: 1075 }, { x: 0, y: 0 }, 320, screen, 'landscape')).toEqual({ x: 1600, y: 900, size: 320 }))
 })
+
+describe('cutout bubble geometry', () => {
+  test('uses the 16:9 landscape window', () => {
+    expect(bubbleDims(320, 'cutout')).toEqual(bubbleDims(320, 'landscape'))
+    expect(constrainBubble({ x: 100, y: 1000, size: 320 }, screen, 'cutout')).toEqual({ x: 100, y: 900, size: 320 })
+  })
+})

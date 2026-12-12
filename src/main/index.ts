@@ -173,6 +173,8 @@ app.whenReady().then(async () => {
     const prev = lastState;
     lastState = s;
     home.events.state(s);
+    // Forme Détouré : clics traversants pendant l'enregistrement, déplaçable en pause et à l'arrêt.
+    bubble.setRecording(s === 'countdown' || s === 'recording');
     const ui = uiForState(s);
     // Fin d'enregistrement : arrêt (→ assemblage) ou annulation (enregistrement en cours → idle).
     const ended = s === 'assembling' || (s === 'idle' && uiForState(prev).controls);

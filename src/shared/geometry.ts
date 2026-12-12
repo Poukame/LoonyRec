@@ -106,14 +106,14 @@ export function placeControlBar(
 export const BUBBLE_MIN_SIZE = 120
 export const BUBBLE_MAX_SIZE = 480
 export interface BubbleGeometry { x: number; y: number; size: number }
-/** Forme de la bulle vue par la géométrie : portrait (9:16) et paysage (16:9) ne sont pas carrés. */
-export type BubbleAspect = 'circle' | 'portrait' | 'landscape' | 'squircle'
+/** Forme de la bulle vue par la géométrie : portrait (9:16), paysage et détouré (16:9) ne sont pas carrés. */
+export type BubbleAspect = 'circle' | 'portrait' | 'landscape' | 'squircle' | 'cutout'
 
 /** Dimensions de la fenêtre de la bulle ; `size` est toujours son plus grand côté. */
 export function bubbleDims(size: number, shape: BubbleAspect = 'circle'): { w: number; h: number } {
   const short = Math.round((size * 9) / 16)
   if (shape === 'portrait') return { w: short, h: size }
-  if (shape === 'landscape') return { w: size, h: short }
+  if (shape === 'landscape' || shape === 'cutout') return { w: size, h: short }
   return { w: size, h: size }
 }
 

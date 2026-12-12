@@ -20,6 +20,8 @@ const disc = document.getElementById('disc') as HTMLDivElement;
 const handle = document.getElementById('handle') as HTMLDivElement;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const video = document.getElementById('source') as HTMLVideoElement;
+const recordCanvas = document.getElementById('record') as HTMLCanvasElement;
+const recordCtx = recordCanvas.getContext('2d', { alpha: false });
 const ring = document.getElementById('ring') as unknown as SVGSVGElement;
 const ringPath = ring.querySelector('path') as SVGPathElement;
 // Composition WebGL (flou de qualité « visio ») ; repli sur le rendu 2D si WebGL2 est indisponible.
@@ -27,9 +29,17 @@ const glc = createGlCompositor(canvas);
 const ctx = glc ? null : canvas.getContext('2d', { alpha: false });
 if (!glc && !ctx) throw new Error('aucun contexte de rendu disponible');
 console.info(`[bubble] composition ${glc ? 'WebGL2' : '2D (repli)'}`);
+if (!glc) console.warn('[bubble] sans WebGL2, la forme Détouré affiche l\'image complète');
+/** Forme détourée active (et possible : il faut WebGL2). */
+const cutoutOn = (): boolean => look.shape === 'cutout' && glc !== null;
 const render = (mask: Float32Array | null): void => {
-  if (glc) glc.draw(video, mask, blurOn, blurStrength);
-  else drawFrame(ctx!, video, mask, blurOn, blurStrength);
+  if (!glc) { drawFrame(ctx!, video, mask, blurOn, blurStrength); return; }
+  glc.draw(video, mask, blurOn, blurStrength);
+  if (!cutoutOn()) return;
+  // Le fichier webcam reçoit l'image complète (un MP4 n'a pas de transparence), copiée avant
+  // que le canvas visible ne soit redessiné en détouré dans la même image.
+  recordCtx?.drawImage(canvas, 0, 0, recordCanvas.width, recordCanvas.height);
+  glc.cutout(); // sans masque encore (modèle en chargement) : l'image complète reste affichée
 };
 const blank = (): void => {
   if (glc) { glc.clear(); return; }
@@ -102,14 +112,14 @@ function ensureSegmenter(): void {
       segmenter = s;
       segmenterQuality = want;
       console.info(`[bubble] segmentation prête (qualité ${want})`);
-      if (blurOn) ensureSegmenter(); // la qualité a pu changer pendant le chargement
+      if (needMask()) ensureSegmenter(); // la qualité a pu changer pendant le chargement
     },
     () => {
       loading = null;
       if (want === 'high') {
         highFailed = true;
         console.error('[bubble] qualité Haute indisponible, repli sur Standard');
-        if (blurOn) ensureSegmenter();
+        if (needMask()) ensureSegmenter();
       } else if (!segmenter) {
         console.error('[bubble] segmentation indisponible, flou de toute l\'image');
       } // une prochaine activation du flou retentera
@@ -124,8 +134,11 @@ let windowStart = performance.now();
 let segErrors = 0;
 let frameErrors = 0;
 
+/** La segmentation sert au flou et au détourage. */
+const needMask = (): boolean => blurOn || cutoutOn();
+
 function segment(ts: number): Float32Array | null {
-  if (!blurOn || !segmenter) return null;
+  if (!needMask() || !segmenter) return null;
   try {
     return segmenter.segment(video, ts);
   } catch (e) {
@@ -145,7 +158,7 @@ function renderFrame(): void {
   drawMs += performance.now() - t1;
   if (t1 - windowStart >= FPS_LOG_MS) {
     const fps = (frames * 1000) / (t1 - windowStart);
-    console.info(`[bubble] ${fps.toFixed(1)} i/s, flou ${blurOn ? `activé (qualité ${segmenterQuality ?? 'en chargement'})` : 'désactivé'}, segmentation ${(segMs / frames).toFixed(1)} ms + composition ${(drawMs / frames).toFixed(1)} ms par image`);
+    console.info(`[bubble] ${fps.toFixed(1)} i/s, flou ${blurOn ? 'activé' : 'désactivé'}${cutoutOn() ? ', détouré' : ''}, détourage ${needMask() ? `qualité ${segmenterQuality ?? 'en chargement'}` : 'inactif'}, segmentation ${(segMs / frames).toFixed(1)} ms + composition ${(drawMs / frames).toFixed(1)} ms par image`);
     frames = 0;
     segMs = 0;
     drawMs = 0;
@@ -173,26 +186,29 @@ function applyLook(): void {
   const w = disc.clientWidth;
   const h = disc.clientHeight;
   if (w === 0 || h === 0) return;
+  const cut = look.shape === 'cutout';
+  disc.classList.toggle('cutout', cut);
   const d = shapePath(look.shape, w, h);
   disc.style.borderRadius = '0';
-  disc.style.clipPath = `path("${d}")`;
+  disc.style.clipPath = cut ? 'none' : `path("${d}")`;
   ring.setAttribute('viewBox', `0 0 ${w} ${h}`);
   ringPath.setAttribute('d', d);
   ringPath.setAttribute('stroke', look.border.color);
   ringPath.setAttribute('stroke-width', String(look.border.width * 2));
-  ring.toggleAttribute('hidden', look.border.width === 0);
+  ring.toggleAttribute('hidden', cut || look.border.width === 0); // pas de contour en détouré
 }
 new ResizeObserver(applyLook).observe(disc);
 api.onSetLook((l) => {
   look = parseBubbleLook(l);
   applyLook();
+  if (needMask()) ensureSegmenter();
 });
 
 api.onSetBlurQuality((q) => {
   if (!isBlurQuality(q) || q === quality) return;
   quality = q;
   if (q === 'high') highFailed = false; // nouveau choix explicite : on retente
-  if (blurOn) ensureSegmenter();
+  if (needMask()) ensureSegmenter();
 });
 api.onSetBlur((on) => {
   blurOn = on;
@@ -200,7 +216,8 @@ api.onSetBlur((on) => {
 });
 
 // --- Enregistrement webcam ----------------------------------------------
-const recorder = createWebcamRecorder(canvas, (index, data) => api.sendChunk(index, data));
+// Canvas enregistré choisi à chaque segment : en détouré, la copie complète (sans transparence).
+const recorder = createWebcamRecorder(() => (cutoutOn() && recordCtx ? recordCanvas : canvas), (index, data) => api.sendChunk(index, data));
 api.onStartSegment(async (index) => {
   if (!camera.isLive()) throw new Error('caméra inactive');
   return recorder.start(index);

@@ -10,10 +10,15 @@ import { MASK_H, MASK_W, OUT_H, OUT_W, coverCrop } from './compositor';
  *     ses couleurs ne bavent donc pas autour d'elle ;
  *  4. mélange final image nette / fond flouté selon le masque affiné.
  * Sans masque (segmentation pas encore prête), toute l'image est floutée.
+ * Mode détouré : après `draw`, `cutout()` redessine la personne seule sur fond transparent, à partir
+ * du masque affiné de la même image (le composite complet a pu être copié entre-temps pour l'enregistrement).
  */
 export interface GlCompositor {
   /** `strength` : intensité du flou du fond, 0–100. */
+  /** Un masque fourni est toujours affiné (le détourage en a besoin même sans flou). */
   draw(video: HTMLVideoElement, mask: Float32Array | null, blurOn: boolean, strength: number): void;
+  /** Personne seule, fond transparent (alpha prémultiplié) ; false sans masque pour cette image. */
+  cutout(): boolean;
   clear(): void;
 }
 
@@ -113,6 +118,16 @@ void main() {
   outColor = vec4(mix(bg, v, m), 1.0);
 }`;
 
+/** Détouré : la personne seule, alpha = masque affiné (prémultiplié). */
+const CUTOUT = `${HEAD}
+uniform sampler2D uVideo;
+uniform sampler2D uMask;
+void main() {
+  vec3 v = texture(uVideo, crop(vUv)).rgb;
+  float m = texture(uMask, vUv).r;
+  outColor = vec4(v * m, m);
+}`;
+
 const PLAIN = `${HEAD}
 uniform sampler2D uVideo;
 void main() { outColor = vec4(texture(uVideo, crop(vUv)).rgb, 1.0); }`;
@@ -121,7 +136,8 @@ interface Target { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number
 type Program = { prog: WebGLProgram; loc: (name: string) => WebGLUniformLocation | null };
 
 export function createGlCompositor(canvas: HTMLCanvasElement): GlCompositor | null {
-  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+  // alpha : nécessaire au détourage ; les autres modes écrivent alpha = 1 (rendu inchangé).
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false });
   if (!gl) return null;
   let impl = build(gl);
   if (!impl) return null;
@@ -137,6 +153,7 @@ export function createGlCompositor(canvas: HTMLCanvasElement): GlCompositor | nu
   });
   return {
     draw: (video, mask, blurOn, strength) => impl?.draw(video, mask, blurOn, strength),
+    cutout: () => impl?.cutout() ?? false,
     clear: () => impl?.clear(),
   };
 }
@@ -164,10 +181,10 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
     return { prog, loc: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(prog, n)); return cache.get(n)!; } };
   };
 
-  let temporal: Program; let refine: Program; let bgPrep: Program; let blur: Program; let final: Program; let plain: Program;
+  let temporal: Program; let refine: Program; let bgPrep: Program; let blur: Program; let final: Program; let plain: Program; let cut: Program;
   try {
     temporal = program(TEMPORAL); refine = program(REFINE); bgPrep = program(BG_PREP);
-    blur = program(BLUR); final = program(FINAL); plain = program(PLAIN);
+    blur = program(BLUR); final = program(FINAL); plain = program(PLAIN); cut = program(CUTOUT);
   } catch (e) {
     console.error('[bubble] WebGL indisponible pour le flou, repli 2D :', e);
     return null;
@@ -213,6 +230,9 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
   const maskBytes = new Uint8Array(MASK_W * MASK_H);
   let cur = 0;
   let hasHistory = false;
+  // Dernière image dessinée : reprise par cutout().
+  let lastCrop: number[] | null = null;
+  let lastHasMask = false;
 
   const bindTex = (p: Program, name: string, unit: number, tex: WebGLTexture): void => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -245,14 +265,6 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, videoTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-
-      if (!blurOn) {
-        hasHistory = false;
-        pass(plain, null, crop);
-        bindTex(plain, 'uVideo', 0, videoTex);
-        run();
-        return;
-      }
 
       const hasMask = !!mask && mask.length === MASK_W * MASK_H;
       let maskOut: WebGLTexture = refined.tex;
@@ -289,6 +301,16 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
       } else {
         hasHistory = false;
       }
+      lastCrop = crop;
+      lastHasMask = hasMask;
+
+
+      if (!blurOn) {
+        pass(plain, null, crop);
+        bindTex(plain, 'uVideo', 0, videoTex);
+        run();
+        return;
+      }
 
       // 3. Fond sans halo : préparation puis flou séparable.
       pass(bgPrep, bgA, crop);
@@ -316,9 +338,18 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
       gl.uniform1f(final.loc('uHasMask'), hasMask ? 1 : 0);
       run();
     },
+    cutout() {
+      if (!lastHasMask || !lastCrop || gl.isContextLost()) return false;
+      pass(cut, null, lastCrop);
+      bindTex(cut, 'uVideo', 0, videoTex);
+      bindTex(cut, 'uMask', 1, refined.tex);
+      run();
+      return true;
+    },
     clear() {
       if (gl.isContextLost()) return;
       hasHistory = false;
+      lastHasMask = false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, OUT_W, OUT_H);
       gl.clearColor(0, 0, 0, 1);

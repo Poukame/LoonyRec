@@ -1,5 +1,6 @@
 /** Apparence de la bulle caméra : forme et contour coloré (filmés avec la bulle, pas dans le fichier webcam séparé). */
-export const BUBBLE_SHAPES = ['circle', 'portrait', 'landscape', 'squircle'] as const;
+/** `cutout` : personne détourée sur fond transparent (fenêtre 16:9, sans contour). */
+export const BUBBLE_SHAPES = ['circle', 'portrait', 'landscape', 'squircle', 'cutout'] as const;
 export type BubbleShape = typeof BUBBLE_SHAPES[number];
 export interface BubbleBorder { color: string; width: number }
 export interface BubbleLook { shape: BubbleShape; border: BubbleBorder }
@@ -36,4 +37,12 @@ export function parseBubbleLook(v: unknown): BubbleLook {
     shape: isBubbleShape(o['shape']) ? o['shape'] : BUBBLE_SHAPE_DEFAULT,
     border: parseBubbleBorder(o['border']),
   };
+}
+
+/**
+ * La bulle laisse passer les clics : masquée, ou détourée pendant l'enregistrement (sa fenêtre
+ * rectangulaire, transparente autour de la personne, bloquerait sinon les clics sur l'appli filmée).
+ */
+export function clickThrough(s: { concealed: boolean; shape: BubbleShape; recording: boolean }): boolean {
+  return s.concealed || (s.shape === 'cutout' && s.recording);
 }

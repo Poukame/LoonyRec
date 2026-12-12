@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { defaultSettings, loadSettings } from '../../src/main/settings';
 import { applyPatch } from '../../src/main/settings-service';
-import { clampBorderWidth, parseBubbleLook } from '../../src/shared/bubble-look';
+import { clampBorderWidth, clickThrough, parseBubbleLook } from '../../src/shared/bubble-look';
 import { shapePath } from '../../src/renderer/bubble/shape';
 import { personFromBackground } from '../../src/renderer/bubble/blur-math';
 
@@ -127,4 +127,23 @@ describe('personFromBackground', () => {
     const m = new Float32Array([0, 1, 0.25]);
     expect(Array.from(personFromBackground(m))).toEqual([1, 0, 0.75]);
   });
+});
+
+describe('cutout shape', () => {
+  test('is a valid shape', () => expect(parseBubbleLook({ shape: 'cutout' }).shape).toBe('cutout'));
+  test('applyPatch accepts it', () => {
+    const r = applyPatch(defaultSettings('/d'), { last: { bubbleShape: 'cutout' } });
+    expect(r.ok && r.settings.last.bubbleShape).toBe('cutout');
+  });
+  test('its path is the whole window (no clipping)', () => expect(shapePath('cutout', 320, 180)).toBe('M0 0H320V180H0Z'));
+});
+
+describe('clickThrough', () => {
+  test.each([
+    [{ concealed: false, shape: 'circle', recording: true }, false],
+    [{ concealed: true, shape: 'circle', recording: false }, true],
+    [{ concealed: false, shape: 'cutout', recording: false }, false],
+    [{ concealed: false, shape: 'cutout', recording: true }, true],
+    [{ concealed: true, shape: 'cutout', recording: false }, true],
+  ] as const)('%o → %s', (s, expected) => expect(clickThrough(s)).toBe(expected));
 });

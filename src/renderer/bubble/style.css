@@ -33,6 +33,15 @@ html, body {
   pointer-events: none;
 }
 #ring path { fill: none; }
+/* Détouré : pas de fond derrière la personne. */
+#disc.cutout { background: transparent; }
+#record {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
 #source {
   position: absolute;
   width: 1px;

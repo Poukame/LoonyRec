@@ -25,6 +25,7 @@ const QUALITY_KEYS: Record<BlurQuality, MessageKey> = { standard: 'setup.quality
 const SHAPES: Array<[BubbleShape, MessageKey]> = [
   ['circle', 'setup.shapeCircle'], ['squircle', 'setup.shapeSquircle'],
   ['portrait', 'setup.shapePortrait'], ['landscape', 'setup.shapeLandscape'],
+  ['cutout', 'setup.shapeCutout'],
 ];
 
 const MODES: Array<[CaptureMode, MessageKey]> = [
@@ -141,7 +142,8 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     const drawQualities = (): void => {
       qualityRow.replaceChildren(...BLUR_QUALITIES.map((q) => el('button', {
         type: 'button', role: 'radio', 'aria-checked': String(settings.last.blurQuality === q), class: 'quality', 'data-quality': q,
-        disabled: !settings.last.backgroundBlur,
+        // Le détourage sert au flou et à la forme Détouré.
+        disabled: !settings.last.backgroundBlur && settings.last.bubbleShape !== 'cutout',
         on: { click: () => { update({ blurQuality: q }); void ctx.api.setBlurQuality(q); drawQualities(); } },
       }, t(QUALITY_KEYS[q]))));
     };
@@ -157,7 +159,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
     const drawShapes = (): void => {
       shapeRow.replaceChildren(...SHAPES.map(([s, key]) => el('button', {
         type: 'button', role: 'radio', 'aria-checked': String(settings.last.bubbleShape === s), class: 'shape', 'data-shape': s,
-        on: { click: () => { update({ bubbleShape: s }); void ctx.api.setBubbleLook(look()); drawShapes(); } },
+        on: { click: () => { update({ bubbleShape: s }); void ctx.api.setBubbleLook(look()); drawShapes(); refreshLook(); } },
       }, t(key))));
     };
     drawShapes();
@@ -169,6 +171,29 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       (v) => { void ctx.api.setBubbleLook(borderWith({ width: v })); },
       (v) => update({ bubbleBorder: borderWith({ width: v }).border }),
       { min: BORDER_WIDTH_MIN, max: BORDER_WIDTH_MAX, step: 1 });
+    const cutoutHint = el('span', { class: 'muted hint' }, t('setup.cutoutHint'));
+
+    const blurToggle = toggle(t('setup.blurBackground'), settings.last.backgroundBlur, (on) => {
+      update({ backgroundBlur: on });
+      void ctx.api.setBackgroundBlur(on);
+      refreshLook();
+    });
+    const blurSwitch = blurToggle.querySelector('button') as HTMLButtonElement;
+    /**
+     * Forme Détouré : fond transparent, donc ni contour ni flou (valeurs gardées pour les autres formes) ;
+     * la qualité du détourage reste réglable.
+     */
+    const refreshLook = (): void => {
+      const cut = settings.last.bubbleShape === 'cutout';
+      strength.setEnabled(settings.last.backgroundBlur && !cut);
+      blurSwitch.disabled = cut;
+      blurToggle.classList.toggle('disabled', cut);
+      borderWidth.setEnabled(!cut);
+      color.disabled = cut;
+      cutoutHint.hidden = !cut;
+      drawQualities();
+    };
+    refreshLook();
 
     const sub = el('div', { class: 'sub' });
     const blurBtn = el('button', { type: 'button', class: 'secondary blur' });
@@ -272,14 +297,9 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
             update({ cameraId: id });
             void ctx.api.setCamera(id);
           })),
-        toggle(t('setup.blurBackground'), settings.last.backgroundBlur, (on) => {
-          update({ backgroundBlur: on });
-          void ctx.api.setBackgroundBlur(on);
-          strength.setEnabled(on);
-          drawQualities();
-        }),
+        blurToggle,
         strength.row, quality),
-      el('div', { class: 'group' }, el('span', { class: 'label' }, t('setup.bubbleShape')), shapeRow,
+      el('div', { class: 'group' }, el('span', { class: 'label' }, t('setup.bubbleShape')), shapeRow, cutoutHint,
         el('div', { class: 'border-row' }, borderWidth.row, color)),
       el('div', { class: 'group' },
         el('label', { class: 'field' }, el('span', {}, t('setup.mic')),

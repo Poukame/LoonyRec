@@ -70,6 +70,10 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .quality[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
 .quality:disabled { opacity: 0.5; }
 .shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shape[data-shape=cutout] { grid-column: 1 / -1; }
+.toggle.disabled { opacity: 0.5; }
+.border-row input[type=color]:disabled { opacity: 0.5; cursor: default; }
+.group > .hint { font-size: 12px; }
 .shape[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
 .border-row { display: flex; align-items: flex-end; gap: 12px; }
 .border-row .slider { flex: 1; }
