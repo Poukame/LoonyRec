@@ -3,3 +3,4 @@ out
 dist
 src/renderer/public/mediapipe
 extension/dist
+docs
