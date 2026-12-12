@@ -6,6 +6,8 @@ import { t, type MessageKey } from '../../../shared/i18n';
 import { zoneFitsScreens } from '../../../shared/geometry';
 import type { CaptureMode, DisplayInfo, RecState, Rect, Settings } from '../../../shared/types';
 import { recoveryBanner } from './recovery';
+import { BLUR_QUALITIES, type BlurQuality } from '../../../shared/blur';
+import { BORDER_WIDTH_MAX, BORDER_WIDTH_MIN, type BubbleBorder, type BubbleLook, type BubbleShape } from '../../../shared/bubble-look';
 
 type HomeApi = Window['myloom']['home'];
 /** Fenêtre et zone choisies : gardées par le routeur d'une vue à l'autre (elles ne sont pas dans les réglages). */
@@ -17,6 +19,13 @@ export interface SetupCtx {
   autoStart?: boolean;
 }
 export interface SetupView { showError(message: string): void; onState(s: RecState): void; triggerStart(): void }
+
+const QUALITY_KEYS: Record<BlurQuality, MessageKey> = { standard: 'setup.qualityStandard', high: 'setup.qualityHigh' };
+
+const SHAPES: Array<[BubbleShape, MessageKey]> = [
+  ['circle', 'setup.shapeCircle'], ['squircle', 'setup.shapeSquircle'],
+  ['portrait', 'setup.shapePortrait'], ['landscape', 'setup.shapeLandscape'],
+];
 
 const MODES: Array<[CaptureMode, MessageKey]> = [
   ['fullscreen', 'mode.fullscreen'], ['window', 'mode.window'], ['webcam', 'mode.webcam'], ['zone', 'mode.zone'],
@@ -126,6 +135,41 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       (v) => update({ blurStrength: v }));
     strength.setEnabled(settings.last.backgroundBlur);
 
+    // Qualité du détourage : Standard (léger) ou Haute (modèle multiclass, plus précis, un peu plus gourmand).
+    void ctx.api.setBlurQuality(settings.last.blurQuality);
+    const qualityRow = el('div', { class: 'qualities', role: 'radiogroup', 'aria-label': t('setup.blurQuality') });
+    const drawQualities = (): void => {
+      qualityRow.replaceChildren(...BLUR_QUALITIES.map((q) => el('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(settings.last.blurQuality === q), class: 'quality', 'data-quality': q,
+        disabled: !settings.last.backgroundBlur,
+        on: { click: () => { update({ blurQuality: q }); void ctx.api.setBlurQuality(q); drawQualities(); } },
+      }, t(QUALITY_KEYS[q]))));
+    };
+    drawQualities();
+    const quality = el('div', { class: 'quality-block' },
+      el('span', { class: 'label' }, t('setup.blurQuality')), qualityRow,
+      el('span', { class: 'muted hint' }, t('setup.qualityHint')));
+
+    // --- Apparence de la bulle : forme et contour (aperçu en direct, enregistré au relâché) ---
+    const look = (): BubbleLook => ({ shape: settings.last.bubbleShape, border: settings.last.bubbleBorder });
+    void ctx.api.setBubbleLook(look());
+    const shapeRow = el('div', { class: 'shapes', role: 'radiogroup', 'aria-label': t('setup.bubbleShape') });
+    const drawShapes = (): void => {
+      shapeRow.replaceChildren(...SHAPES.map(([s, key]) => el('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(settings.last.bubbleShape === s), class: 'shape', 'data-shape': s,
+        on: { click: () => { update({ bubbleShape: s }); void ctx.api.setBubbleLook(look()); drawShapes(); } },
+      }, t(key))));
+    };
+    drawShapes();
+    const borderWith = (patch: Partial<BubbleBorder>): BubbleLook => ({ ...look(), border: { ...settings.last.bubbleBorder, ...patch } });
+    const color = el('input', { type: 'color', value: settings.last.bubbleBorder.color, 'aria-label': t('setup.borderColor'), title: t('setup.borderColor') }) as HTMLInputElement;
+    color.addEventListener('input', () => { void ctx.api.setBubbleLook(borderWith({ color: color.value })); });
+    color.addEventListener('change', () => { update({ bubbleBorder: borderWith({ color: color.value }).border }); });
+    const borderWidth = slider(t('setup.borderWidth'), settings.last.bubbleBorder.width, [t('setup.borderNone'), t('setup.borderThick')],
+      (v) => { void ctx.api.setBubbleLook(borderWith({ width: v })); },
+      (v) => update({ bubbleBorder: borderWith({ width: v }).border }),
+      { min: BORDER_WIDTH_MIN, max: BORDER_WIDTH_MAX, step: 1 });
+
     const sub = el('div', { class: 'sub' });
     const blurBtn = el('button', { type: 'button', class: 'secondary blur' });
     const drawBlur = (): void => {
@@ -232,8 +276,11 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
           update({ backgroundBlur: on });
           void ctx.api.setBackgroundBlur(on);
           strength.setEnabled(on);
+          drawQualities();
         }),
-        strength.row),
+        strength.row, quality),
+      el('div', { class: 'group' }, el('span', { class: 'label' }, t('setup.bubbleShape')), shapeRow,
+        el('div', { class: 'border-row' }, borderWidth.row, color)),
       el('div', { class: 'group' },
         el('label', { class: 'field' }, el('span', {}, t('setup.mic')),
           select(t('setup.mic'), [['', t('setup.noMic')], ...mics.map((m): [string, string] => [m.name, m.isDefault ? t('setup.micDefault', { label: m.label }) : m.label])], micName ?? '',

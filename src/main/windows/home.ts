@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { stat } from 'node:fs/promises';
 import { BrowserWindow, desktopCapturer, dialog, screen, shell } from 'electron';
 import { IPC } from '../../shared/ipc';
-import { clampBlurStrength } from '../../shared/blur';
+import { BLUR_QUALITY_DEFAULT, clampBlurStrength, isBlurQuality } from '../../shared/blur';
+import { parseBubbleLook } from '../../shared/bubble-look';
 import { t } from '../../shared/i18n';
 import { shortcutTaken, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
@@ -27,7 +28,7 @@ export interface HomeSystem {
 
 export interface HomeDeps {
   settings: SettingsService;
-  bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'setBlurStrength' | 'show' | 'hide'>;
+  bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'setBlurStrength' | 'setBlurQuality' | 'setLook' | 'show' | 'hide'>;
   overlay: Pick<OverlayWindow, 'selectRegion' | 'editBlur' | 'showFrames'>;
   store: Pick<SessionStore, 'listUnfinished' | 'remove'>;
   /** Zones Blur courantes (propriété du contrôleur, Task 12) : elles persistent d'un enregistrement à l'autre. */
@@ -100,6 +101,8 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     },
     setBackgroundBlur: (on: boolean): void => deps.bubble.setBackgroundBlur(on === true),
     setBlurStrength: (strength: number): void => deps.bubble.setBlurStrength(clampBlurStrength(strength)),
+    setBlurQuality: (q: unknown): void => deps.bubble.setBlurQuality(isBlurQuality(q) ? q : BLUR_QUALITY_DEFAULT),
+    setBubbleLook: (look: unknown): void => deps.bubble.setLook(parseBubbleLook(look)),
 
     startRecording: (cfg: StartRequest): Promise<void> => deps.startRecording(cfg),
     finalizeSession: async (id: string): Promise<void> => deps.finalizeSession(await knownId(deps, id)),
@@ -208,6 +211,8 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeSetCamera, (_e, id: string | null) => h.setCamera(typeof id === 'string' ? id : null));
   ipc.handle(IPC.homeSetBackgroundBlur, (_e, on: boolean) => h.setBackgroundBlur(on));
   ipc.handle(IPC.homeSetBlurStrength, (_e, strength: number) => h.setBlurStrength(strength));
+  ipc.handle(IPC.homeSetBlurQuality, (_e, q: unknown) => h.setBlurQuality(q));
+  ipc.handle(IPC.homeSetBubbleLook, (_e, look: unknown) => h.setBubbleLook(look));
   ipc.handle(IPC.homeStartRecording, (_e, cfg: StartRequest) => h.startRecording(cfg));
   ipc.handle(IPC.homeFinalizeSession, (_e, id: string) => h.finalizeSession(id));
   ipc.handle(IPC.homeDiscardSession, (_e, id: string) => h.discardSession(id));

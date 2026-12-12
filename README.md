@@ -64,6 +64,10 @@ Two modes:
 - **Screen areas**: rectangles whose content is pixelated then blurred (block size proportional to the area). Their dotted frames stay visible on screen during the recording; they are filmed but, being inside the area, only show up in the video as an unreadable blurred trace. Blur pauses the recording while the areas are edited, so no unblurred frame gets out. Starting is not possible while an area selection or a Blur edit is open. When the recording stops, the areas disappear from the screen and are not reused for the next recording.
 - **"LoonyRec Blur" Chromium extension**: blurs page elements (see the next section).
 
+The camera bubble can also blur its own background (home screen). Two cut-out qualities: **Standard** uses MediaPipe's `selfie_segmenter` model; **High** uses MediaPipe's `selfie_multiclass_256x256` model (Google, Apache-2.0), which cuts hair and background objects more cleanly at the cost of a few frames per second. If the High model cannot load, the bubble falls back to Standard.
+
+The bubble shape (circle, squircle, portrait 9:16, landscape 16:9) and an optional coloured outline are set on the home screen; both show in the main video, not in the separate `_webcam.mp4`.
+
 ## Blur extension
 
 The extension's interface is in French.

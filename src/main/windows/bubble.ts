@@ -2,9 +2,10 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, screen } from 'electron';
 import type { ControllerDeps } from '../recording/controller';
-import { constrainBubble, dragBubble, resizeBubble, type BubbleGeometry } from '../../shared/geometry';
+import { bubbleDims, constrainBubble, dragBubble, resizeBubble, type BubbleGeometry } from '../../shared/geometry';
+import { parseBubbleLook, type BubbleLook } from '../../shared/bubble-look';
 import { IPC } from '../../shared/ipc';
-import { BLUR_STRENGTH_DEFAULT, clampBlurStrength } from '../../shared/blur';
+import { BLUR_QUALITY_DEFAULT, BLUR_STRENGTH_DEFAULT, clampBlurStrength, isBlurQuality, type BlurQuality } from '../../shared/blur';
 import type { Rect } from '../../shared/types';
 import { keepOpenUntilQuit, lockNavigation } from './guards';
 import { requestRenderer } from './request';
@@ -14,6 +15,9 @@ export interface BubbleWindow {
   setCamera(deviceId: string | null): void;       // null → bulle masquée, caméra libérée
   setBackgroundBlur(on: boolean): void;
   setBlurStrength(strength: number): void;        // 0–100
+  setBlurQuality(quality: BlurQuality): void;
+  /** Forme et contour ; en portrait (9:16) la fenêtre devient plus haute que large. */
+  setLook(look: BubbleLook): void;
   /** true : bulle invisible et traversée par la souris ; la caméra continue de filmer (fichier webcam complet). */
   setConcealed(on: boolean): void;
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
@@ -138,23 +142,27 @@ export function createBubblePresence(view: { show(): void; hide(): void }): Bubb
   };
 }
 
-const toRect = (g: BubbleGeometry): Electron.Rectangle => ({ x: g.x, y: g.y, width: g.size, height: g.size });
 const fromRect = (r: Electron.Rectangle): Rect => ({ x: r.x, y: r.y, w: r.width, h: r.height });
 
 export function createBubbleWindow(
   initial: { x: number; y: number; size: number },
   onGeometry: (g: { x: number; y: number; size: number }) => void,
   isQuitting: () => boolean,
+  initialLook?: BubbleLook,
+  initialQuality: BlurQuality = BLUR_QUALITY_DEFAULT,
 ): BubbleWindow {
   let constraint: Rect | null = null;
   let deviceId: string | null = null;
   let blur = false;
   let blurStrength = BLUR_STRENGTH_DEFAULT;
+  let blurQuality: BlurQuality = isBlurQuality(initialQuality) ? initialQuality : BLUR_QUALITY_DEFAULT;
   let concealed = false;
   const lostListeners: (() => void)[] = [];
+  let look = parseBubbleLook(initialLook);
 
+  const toRect = (g: BubbleGeometry): Electron.Rectangle => ({ x: g.x, y: g.y, width: bubbleDims(g.size, look.shape).w, height: bubbleDims(g.size, look.shape).h });
   const displayOf = (g: BubbleGeometry): Rect => fromRect(screen.getDisplayMatching(toRect(g)).bounds);
-  let geom = constrainBubble(initial, displayOf(initial));
+  let geom = constrainBubble(initial, displayOf(initial), look.shape);
 
   const win = new BrowserWindow({
     ...toRect(geom),
@@ -195,8 +203,8 @@ export function createBubbleWindow(
     },
   });
 
-  const apply = (g: BubbleGeometry): void => {
-    if (g.x === geom.x && g.y === geom.y && g.size === geom.size) return;
+  const apply = (g: BubbleGeometry, force = false): void => {
+    if (!force && g.x === geom.x && g.y === geom.y && g.size === geom.size) return;
     geom = g;
     if (!win.isDestroyed()) win.setBounds(toRect(g));
   };
@@ -205,7 +213,9 @@ export function createBubbleWindow(
     win.webContents.send(IPC.bubbleSetCamera, deviceId);
     win.webContents.send(IPC.bubbleSetBlur, blur);
     win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
+    win.webContents.send(IPC.bubbleSetBlurQuality, blurQuality);
     win.webContents.send(IPC.bubbleSetConcealed, concealed);
+    win.webContents.send(IPC.bubbleSetLook, look);
   };
   win.webContents.on('did-finish-load', sendState);
 
@@ -233,7 +243,7 @@ export function createBubbleWindow(
     const timer = setInterval(() => {
       const cursor = screen.getCursorScreenPoint();
       const bounds = constraint ?? fromRect(screen.getDisplayNearestPoint(cursor).bounds);
-      apply(dragBubble(cursor, grab, geom.size, bounds));
+      apply(dragBubble(cursor, grab, geom.size, bounds, look.shape));
     }, DRAG_TICK_MS);
     drag = { timer, grab };
   });
@@ -243,7 +253,7 @@ export function createBubbleWindow(
   let settle: ReturnType<typeof setTimeout> | null = null;
   win.webContents.ipc.on(IPC.bubbleResize, (_e, msg: { delta: number }) => {
     if (typeof msg?.delta !== 'number' || !Number.isFinite(msg.delta)) return;
-    apply(resizeBubble(geom, msg.delta, constraint ?? displayOf(geom)));
+    apply(resizeBubble(geom, msg.delta, constraint ?? displayOf(geom), look.shape));
     if (settle) clearTimeout(settle);
     settle = setTimeout(() => { settle = null; onGeometry({ ...geom }); }, RESIZE_SETTLE_MS);
   });
@@ -286,6 +296,24 @@ export function createBubbleWindow(
       blurStrength = clampBlurStrength(strength);
       if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
     },
+    setBlurQuality(q) {
+      if (!isBlurQuality(q) || q === blurQuality) return;
+      blurQuality = q;
+      if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetBlurQuality, blurQuality);
+    },
+    setLook(next) {
+      const prev = look.shape;
+      look = parseBubbleLook(next);
+      if (look.shape !== prev) {
+        // Changement de proportions : même plus grand côté, recentrée, puis contenue.
+        const a = bubbleDims(geom.size, prev);
+        const b = bubbleDims(geom.size, look.shape);
+        const g = { ...geom, x: geom.x + Math.round((a.w - b.w) / 2), y: geom.y + Math.round((a.h - b.h) / 2) };
+        apply(constrainBubble(g, constraint ?? displayOf(g), look.shape), true);
+        onGeometry({ ...geom });
+      }
+      if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetLook, look);
+    },
     setConcealed(on) {
       if (on === concealed) return;
       concealed = on;
@@ -297,7 +325,7 @@ export function createBubbleWindow(
     },
     setConstraint(rect) {
       constraint = rect;
-      apply(constrainBubble(geom, rect ?? displayOf(geom)));
+      apply(constrainBubble(geom, rect ?? displayOf(geom), look.shape));
     },
     getGeometry: () => ({ ...geom }),
     webcam: segments.webcam,

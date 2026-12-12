@@ -1,3 +1,5 @@
+import type { BlurQuality } from './blur';
+import type { BubbleBorder, BubbleShape } from './bubble-look';
 import type { Locale } from './i18n';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -20,8 +22,14 @@ export interface Settings {
     bubble: { x: number; y: number; size: number }; backgroundBlur: boolean;
     /** Intensité du flou d'arrière-plan, 0–100. */
     blurStrength: number;
+    /** Modèle de détourage du flou : standard (léger) ou haute qualité. */
+    blurQuality: BlurQuality;
     /** Dernière zone choisie (mode Zone, coordonnées écran), gardée d'un lancement à l'autre. */
     zone: Rect | null;
+    /** Forme de la bulle caméra (cercle, portrait 9:16, squircle). */
+    bubbleShape: BubbleShape;
+    /** Contour coloré de la bulle ; épaisseur 0 = aucun contour. */
+    bubbleBorder: BubbleBorder;
   };
 }
 export interface DisplayInfo { id: number; bounds: Rect; internal: boolean; label: string }

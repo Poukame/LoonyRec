@@ -12,6 +12,10 @@ export const IPC = {
   bubbleSetCamera: 'bubble:set-camera',
   bubbleSetBlur: 'bubble:set-blur',
   bubbleSetBlurStrength: 'bubble:set-blur-strength',
+  /** main → bulle : BlurQuality (modèle de détourage). */
+  bubbleSetBlurQuality: 'bubble:set-blur-quality',
+  /** main → bulle : BubbleLook (forme et contour). */
+  bubbleSetLook: 'bubble:set-look',
   /** main → bulle : true = bulle invisible à l'écran (la caméra continue de filmer et d'enregistrer). */
   bubbleSetConcealed: 'bubble:set-concealed',
   webcamStartSegment: 'webcam:start-segment',
@@ -40,6 +44,8 @@ export const IPC = {
   homeSetCamera: 'home:set-camera',
   homeSetBackgroundBlur: 'home:set-background-blur',
   homeSetBlurStrength: 'home:set-blur-strength',
+  homeSetBubbleLook: 'home:set-bubble-look',
+  homeSetBlurQuality: 'home:set-blur-quality',
   homeStartRecording: 'home:start-recording',
   homeFinalizeSession: 'home:finalize-session',
   homeDiscardSession: 'home:discard-session',

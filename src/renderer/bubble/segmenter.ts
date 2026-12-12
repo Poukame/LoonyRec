@@ -1,5 +1,6 @@
 import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 import { MASK_H, MASK_W, OUT_H, OUT_W, coverCrop } from './compositor';
+import { personFromBackground } from './blur-math';
 
 export interface Segmenter {
   /**
@@ -7,9 +8,17 @@ export interface Segmenter {
    * (16:9, recadrage « cover »), ou null si indisponible.
    */
   segment(video: HTMLVideoElement, tsMs: number): Float32Array | null;
+  /** Libère le modèle (changement de qualité). */
+  close(): void;
 }
 
-export async function createSegmenter(wasmBase: string, modelPath: string): Promise<Segmenter> {
+/**
+ * `binary` : un seul masque, la personne (selfie_segmenter).
+ * `multiclass` : six masques dont le premier est le fond (selfie_multiclass_256x256) ; personne = 1 − fond.
+ */
+export type SegmenterKind = 'binary' | 'multiclass';
+
+export async function createSegmenter(wasmBase: string, modelPath: string, kind: SegmenterKind = 'binary'): Promise<Segmenter> {
   const fileset = await FilesetResolver.forVisionTasks(wasmBase);
   const make = (delegate: 'GPU' | 'CPU'): Promise<ImageSegmenter> =>
     ImageSegmenter.createFromOptions(fileset, {
@@ -43,9 +52,10 @@ export async function createSegmenter(wasmBase: string, modelPath: string): Prom
       seg.segmentForVideo(small, ts, (result) => {
         const mask = result.confidenceMasks?.[0];
         // Le masque n'est valide que dans le callback : on en garde une copie.
-        if (mask) out = mask.getAsFloat32Array().slice();
+        if (mask) out = kind === 'multiclass' ? personFromBackground(mask.getAsFloat32Array().slice()) : mask.getAsFloat32Array().slice();
       });
       return out;
     },
+    close() { seg.close(); },
   };
 }

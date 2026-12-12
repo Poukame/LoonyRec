@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const wasmDir = join(root, 'node_modules/@mediapipe/tasks-vision/wasm');
-const model = join(root, 'resources/models/selfie_segmenter.tflite');
+// Standard (léger) et Haute qualité (multiclass, Apache-2.0) : choisis dans l'accueil.
+const models = ['selfie_segmenter.tflite', 'selfie_multiclass_256x256.tflite'];
 const dest = join(root, 'src/renderer/public/mediapipe');
 
 if (!existsSync(wasmDir)) {
@@ -15,6 +16,9 @@ if (!existsSync(wasmDir)) {
 }
 mkdirSync(dest, { recursive: true });
 for (const f of readdirSync(wasmDir)) copyFileSync(join(wasmDir, f), join(dest, f));
-if (existsSync(model)) copyFileSync(model, join(dest, 'selfie_segmenter.tflite'));
-else console.warn(`copy-mediapipe : modèle absent (${model})`);
+for (const m of models) {
+  const model = join(root, 'resources/models', m);
+  if (existsSync(model)) copyFileSync(model, join(dest, m));
+  else console.warn(`copy-mediapipe : modèle absent (${model})`);
+}
 console.log(`copy-mediapipe : fichiers copiés dans ${dest}`);

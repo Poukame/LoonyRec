@@ -3,8 +3,11 @@ import { drawFrame } from './compositor';
 import { createGlCompositor } from './gl-compositor';
 import { createFrameLoop } from './frame-loop';
 import { loadWithRetry } from './load-retry';
-import { createSegmenter, type Segmenter } from './segmenter';
+import { createSegmenter, type Segmenter, type SegmenterKind } from './segmenter';
+import { isBlurQuality, type BlurQuality } from '../../shared/blur';
 import { createWebcamRecorder } from './webcam-recorder';
+import { shapePath } from './shape';
+import { parseBubbleLook, type BubbleLook } from '../../shared/bubble-look';
 import { initI18n } from '../i18n';
 
 initI18n();
@@ -17,6 +20,8 @@ const disc = document.getElementById('disc') as HTMLDivElement;
 const handle = document.getElementById('handle') as HTMLDivElement;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const video = document.getElementById('source') as HTMLVideoElement;
+const ring = document.getElementById('ring') as unknown as SVGSVGElement;
+const ringPath = ring.querySelector('path') as SVGPathElement;
 // Composition WebGL (flou de qualité « visio ») ; repli sur le rendu 2D si WebGL2 est indisponible.
 const glc = createGlCompositor(canvas);
 const ctx = glc ? null : canvas.getContext('2d', { alpha: false });
@@ -64,22 +69,51 @@ const SEGMENTER_ATTEMPTS = 3;
 const SEGMENTER_RETRY_MS = 5000;
 const ERROR_LOG_EVERY = 300; // ≈ 10 s à 30 i/s : pas de déluge de journaux
 
+const MODELS: Record<BlurQuality, { file: string; kind: SegmenterKind }> = {
+  standard: { file: 'selfie_segmenter.tflite', kind: 'binary' },
+  high: { file: 'selfie_multiclass_256x256.tflite', kind: 'multiclass' },
+};
+
+let quality: BlurQuality = 'standard';      // qualité demandée par l'accueil
 let segmenter: Segmenter | null = null;
-let segmenterLoading = false;
+let segmenterQuality: BlurQuality | null = null;
+let loading: BlurQuality | null = null;      // modèle en cours de chargement
+let highFailed = false;                      // « Haute » n'a pas pu se charger : repli sur « Standard »
+
+/** Qualité réellement visée : la demandée, sauf repli après un échec de « Haute ». */
+const targetQuality = (): BlurQuality => (quality === 'high' && highFailed ? 'standard' : quality);
 
 function ensureSegmenter(): void {
-  if (segmenter || segmenterLoading) return;
-  segmenterLoading = true;
+  const want = targetQuality();
+  if (loading || segmenterQuality === want) return;
+  loading = want;
   const base = new URL('../mediapipe', location.href).href;
+  const model = MODELS[want];
   loadWithRetry(
-    () => createSegmenter(base, `${base}/selfie_segmenter.tflite`),
+    () => createSegmenter(base, `${base}/${model.file}`, model.kind),
     { attempts: SEGMENTER_ATTEMPTS, delayMs: SEGMENTER_RETRY_MS },
     (e, attempt, willRetry) => console.error(
-      `[bubble] chargement de la segmentation, tentative ${attempt}/${SEGMENTER_ATTEMPTS} échouée${willRetry ? `, nouvel essai dans ${SEGMENTER_RETRY_MS / 1000} s` : ', flou de toute l\'image'} :`, e
+      `[bubble] chargement de la segmentation (${want}), tentative ${attempt}/${SEGMENTER_ATTEMPTS} échouée${willRetry ? `, nouvel essai dans ${SEGMENTER_RETRY_MS / 1000} s` : ''} :`, e
     )
   ).then(
-    (s) => { segmenter = s; segmenterLoading = false; console.info('[bubble] segmentation prête'); },
-    () => { segmenterLoading = false; } // une prochaine activation du flou retentera
+    (s) => {
+      loading = null;
+      segmenter?.close();
+      segmenter = s;
+      segmenterQuality = want;
+      console.info(`[bubble] segmentation prête (qualité ${want})`);
+      if (blurOn) ensureSegmenter(); // la qualité a pu changer pendant le chargement
+    },
+    () => {
+      loading = null;
+      if (want === 'high') {
+        highFailed = true;
+        console.error('[bubble] qualité Haute indisponible, repli sur Standard');
+        if (blurOn) ensureSegmenter();
+      } else if (!segmenter) {
+        console.error('[bubble] segmentation indisponible, flou de toute l\'image');
+      } // une prochaine activation du flou retentera
+    }
   );
 }
 
@@ -111,7 +145,7 @@ function renderFrame(): void {
   drawMs += performance.now() - t1;
   if (t1 - windowStart >= FPS_LOG_MS) {
     const fps = (frames * 1000) / (t1 - windowStart);
-    console.info(`[bubble] ${fps.toFixed(1)} i/s, flou ${blurOn ? 'activé' : 'désactivé'}, segmentation ${(segMs / frames).toFixed(1)} ms + composition ${(drawMs / frames).toFixed(1)} ms par image`);
+    console.info(`[bubble] ${fps.toFixed(1)} i/s, flou ${blurOn ? `activé (qualité ${segmenterQuality ?? 'en chargement'})` : 'désactivé'}, segmentation ${(segMs / frames).toFixed(1)} ms + composition ${(drawMs / frames).toFixed(1)} ms par image`);
     frames = 0;
     segMs = 0;
     drawMs = 0;
@@ -130,6 +164,35 @@ api.onSetBlurStrength((s) => {
 api.onSetConcealed((on) => {
   disc.classList.toggle('concealed', on);
   if (on) endDrag();
+});
+// --- Forme et contour ----------------------------------------------------
+// Le même chemin découpe la bulle et trace le contour : le trait (2 × épaisseur) est à moitié
+// coupé par la découpe, il reste un contour intérieur de l'épaisseur voulue pour toutes les formes.
+let look: BubbleLook = parseBubbleLook(null);
+function applyLook(): void {
+  const w = disc.clientWidth;
+  const h = disc.clientHeight;
+  if (w === 0 || h === 0) return;
+  const d = shapePath(look.shape, w, h);
+  disc.style.borderRadius = '0';
+  disc.style.clipPath = `path("${d}")`;
+  ring.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  ringPath.setAttribute('d', d);
+  ringPath.setAttribute('stroke', look.border.color);
+  ringPath.setAttribute('stroke-width', String(look.border.width * 2));
+  ring.toggleAttribute('hidden', look.border.width === 0);
+}
+new ResizeObserver(applyLook).observe(disc);
+api.onSetLook((l) => {
+  look = parseBubbleLook(l);
+  applyLook();
+});
+
+api.onSetBlurQuality((q) => {
+  if (!isBlurQuality(q) || q === quality) return;
+  quality = q;
+  if (q === 'high') highFailed = false; // nouveau choix explicite : on retente
+  if (blurOn) ensureSegmenter();
 });
 api.onSetBlur((on) => {
   blurOn = on;

@@ -35,3 +35,9 @@ export function gaussianHalfKernel(radius: number, sigma: number): Float32Array 
 export function temporalWeight(diff: number): number {
   return Math.min(0.9, Math.max(0.35, Math.abs(diff) * 2));
 }
+
+/** Modèle multiclass : son premier masque est la confiance « fond » ; la personne est le reste (1 − fond), en place. */
+export function personFromBackground(mask: Float32Array): Float32Array {
+  for (let i = 0; i < mask.length; i++) mask[i] = 1 - mask[i]!;
+  return mask;
+}

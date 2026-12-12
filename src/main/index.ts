@@ -142,7 +142,7 @@ app.whenReady().then(async () => {
     // Seul écrivain de last.bubble, sur la même file que les enregistrements de l'accueil.
     settingsService.update((cur) => ({ ...cur, last: { ...cur.last, bubble: g } }))
       .catch((e: unknown) => console.error('[bulle] enregistrement de la position :', e));
-  }, isQuitting);
+  }, isQuitting, { shape: settings.last.bubbleShape, border: settings.last.bubbleBorder }, settings.last.blurQuality);
   const overlay = createOverlayWindow(liveDisplays(), isQuitting);
   const bar = createControlBar(isQuitting);
 

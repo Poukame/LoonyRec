@@ -61,6 +61,14 @@ Les agents n'ont jamais ouvert ta vraie webcam ni ton micro. Ils n'ont pas non p
 34. **Annuler.** Un clic sur la croix affiche « Confirmer ? » ; sans second clic, le bouton redevient une croix au bout de 3 s. Un double clic ramène à l'accueil : aucun MP4 créé, aucune session à reprendre au redémarrage. Tester aussi en pause et pendant l'édition du flou.
 35. **Réglage « Enregistrer aussi la caméra dans une vidéo séparée » décoché.** Plein écran + caméra : un seul MP4 (bulle visible dedans), l'assemblage est plus court. En mode « Webcam seule », la vidéo de la caméra est toujours produite.
 
+36. **Forme de la bulle** (accueil, « Forme de la bulle caméra »). Cercle, Portrait 9:16 et Squircle : la bulle change aussitôt. En Portrait, la fenêtre devient plus haute que large et ne sort jamais de l'écran ni de la zone filmée. Déplacer et redimensionner (molette, poignée) dans chaque forme. Le choix est gardé après un redémarrage.
+37. **Contour.** Le curseur « Contour » à 0 = pas de contour ; en le montant, un trait apparaît à l'intérieur du bord, de la même épaisseur sur les trois formes. Le sélecteur de couleur change la couleur en direct. Les deux réglages sont gardés après un redémarrage.
+38. ⭐ Enregistre 10 s en plein écran avec une bulle Portrait et un contour : la forme et le contour sont dans le MP4, et `_webcam.mp4` reste une image 16:9 brute, sans forme ni contour.
+
+39. **Forme Paysage 16:9.** La bulle devient plus large que haute (au plus 480×270), montre toute l'image de la caméra, se déplace, se redimensionne et reste dans l'écran ou la zone filmée.
+40. **Qualité du détourage** (flou activé). Passer de Standard à Haute : après une à deux secondes, le contour autour de toi est plus propre (cheveux, dossier de chaise, étagère). Le journal de la bulle (`[bubble] … i/s, flou activé (qualité high)`) donne les images/s réelles, à comparer avec Standard. Le choix est grisé quand le flou est coupé et gardé après un redémarrage.
+41. **Repli.** Renomme temporairement `selfie_multiclass_256x256.tflite` dans `src/renderer/public/mediapipe/`, choisis Haute : le journal indique « qualité Haute indisponible, repli sur Standard » et le flou continue de marcher.
+
 ## Extension Blur (dans ton navigateur Chromium)
 
 Compile l'extension avec `npm run build:ext`. Ouvre ensuite `chrome://extensions`, active le mode développeur et clique « Charger l'extension non empaquetée » en choisissant le dossier `extension/dist`.

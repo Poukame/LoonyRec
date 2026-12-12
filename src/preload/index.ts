@@ -4,6 +4,8 @@ import type { Locale } from '../shared/i18n';
 import { IPC, type AppInfo, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
 import type { SaveResult, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
 import type { BarButton, BarView } from '../shared/recording-ui';
+import type { BlurQuality } from '../shared/blur';
+import type { BubbleLook } from '../shared/bubble-look';
 import type { DisplayInfo, RecState, Rect, Settings } from '../shared/types';
 
 /** Répond aux requêtes main → renderer (voir requestRenderer côté main). */
@@ -30,6 +32,12 @@ const bubble = {
   },
   onSetBlurStrength: (cb: (strength: number) => void): void => {
     ipcRenderer.on(IPC.bubbleSetBlurStrength, (_e, strength: number) => cb(strength));
+  },
+  onSetBlurQuality: (cb: (quality: BlurQuality) => void): void => {
+    ipcRenderer.on(IPC.bubbleSetBlurQuality, (_e, q: BlurQuality) => cb(q));
+  },
+  onSetLook: (cb: (look: BubbleLook) => void): void => {
+    ipcRenderer.on(IPC.bubbleSetLook, (_e, look: BubbleLook) => cb(look));
   },
   onSetConcealed: (cb: (on: boolean) => void): void => {
     ipcRenderer.on(IPC.bubbleSetConcealed, (_e, on: boolean) => cb(on === true));
@@ -79,6 +87,8 @@ const home = {
   setCamera: (deviceId: string | null): Promise<void> => invoke(IPC.homeSetCamera, deviceId),
   setBackgroundBlur: (on: boolean): Promise<void> => invoke(IPC.homeSetBackgroundBlur, on),
   setBlurStrength: (strength: number): Promise<void> => invoke(IPC.homeSetBlurStrength, strength),
+  setBubbleLook: (look: BubbleLook): Promise<void> => invoke(IPC.homeSetBubbleLook, look),
+  setBlurQuality: (quality: BlurQuality): Promise<void> => invoke(IPC.homeSetBlurQuality, quality),
   startRecording: (cfg: StartRequest): Promise<void> => invoke(IPC.homeStartRecording, cfg),
   finalizeSession: (id: string): Promise<void> => invoke(IPC.homeFinalizeSession, id),
   discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),

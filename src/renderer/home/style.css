@@ -63,3 +63,14 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .slider-track { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .slider-track input[type=range] { flex: 1; accent-color: var(--accent); }
 .slider.disabled { opacity: 0.5; }
+.quality-block { display: flex; flex-direction: column; gap: 6px; }
+.quality-block .label { font-size: 13px; }
+.quality-block .hint { font-size: 12px; }
+.qualities { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.quality[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
+.quality:disabled { opacity: 0.5; }
+.shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shape[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
+.border-row { display: flex; align-items: flex-end; gap: 12px; }
+.border-row .slider { flex: 1; }
+.border-row input[type=color] { width: 40px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; }

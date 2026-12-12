@@ -1,7 +1,8 @@
 import { readFile, writeFile, rename, stat, access, constants } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Settings } from '../shared/types';
-import { BLUR_STRENGTH_DEFAULT, isBlurStrength } from '../shared/blur';
+import { BLUR_QUALITY_DEFAULT, BLUR_STRENGTH_DEFAULT, isBlurQuality, isBlurStrength } from '../shared/blur';
+import { BUBBLE_BORDER_DEFAULT, BUBBLE_SHAPE_DEFAULT, isBubbleShape, parseBubbleBorder } from '../shared/bubble-look';
 import { parseZone } from '../shared/geometry';
 import { DEFAULT_LOCALE, isLocale, t } from '../shared/i18n';
 
@@ -17,7 +18,10 @@ export function defaultSettings(desktopDir: string): Settings {
       mode: 'fullscreen', displayId: null,
       bubble: { x: 40, y: 40, size: 220 }, backgroundBlur: true,
       blurStrength: BLUR_STRENGTH_DEFAULT,
+      blurQuality: BLUR_QUALITY_DEFAULT,
       zone: null,
+      bubbleShape: BUBBLE_SHAPE_DEFAULT,
+      bubbleBorder: { ...BUBBLE_BORDER_DEFAULT },
     },
   };
 }
@@ -53,9 +57,12 @@ export async function loadSettings(file: string, desktopDir: string): Promise<Se
     if (!BARS.includes(s.singleScreenBar)) s.singleScreenBar = defaults.singleScreenBar;
     if (!isLocale(s.language)) s.language = defaults.language;
     if (!isBlurStrength(s.last.blurStrength)) s.last.blurStrength = defaults.last.blurStrength;
+    if (!isBlurQuality(s.last.blurQuality)) s.last.blurQuality = defaults.last.blurQuality;
     // deepMerge ne garde pas d'objet pour une valeur par défaut null : la zone est relue et validée ici.
     const rawLast = isObject(raw) && isObject(raw['last']) ? raw['last'] : {};
     s.last.zone = parseZone(rawLast['zone']);
+    if (!isBubbleShape(s.last.bubbleShape)) s.last.bubbleShape = defaults.last.bubbleShape;
+    s.last.bubbleBorder = parseBubbleBorder(rawLast['bubbleBorder']);
     return s;
   } catch {
     return defaults;

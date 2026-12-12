@@ -27,12 +27,15 @@ export function toggle(label: string, value: boolean, onChange: (on: boolean) =>
   return row;
 }
 
-/** Curseur 0–100 : `onInput` pendant le glissé (aperçu), `onChange` au relâchement (enregistrement). */
+/** Curseur (0–100 par défaut) : `onInput` pendant le glissé (aperçu), `onChange` au relâchement (enregistrement). */
 export function slider(
   label: string, value: number, labels: [string, string],
-  onInput: (v: number) => void, onChange: (v: number) => void
+  onInput: (v: number) => void, onChange: (v: number) => void,
+  range: { min: number; max: number; step: number } = { min: 0, max: 100, step: 5 },
 ): { row: HTMLElement; setEnabled(on: boolean): void } {
-  const input = el('input', { type: 'range', min: '0', max: '100', step: '5', value: String(value), 'aria-label': label }) as HTMLInputElement;
+  const input = el('input', {
+    type: 'range', min: String(range.min), max: String(range.max), step: String(range.step), value: String(value), 'aria-label': label,
+  }) as HTMLInputElement;
   input.addEventListener('input', () => onInput(Number(input.value)));
   input.addEventListener('change', () => onChange(Number(input.value)));
   const row = el('div', { class: 'slider' },

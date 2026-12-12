@@ -106,18 +106,39 @@ export function placeControlBar(
 export const BUBBLE_MIN_SIZE = 120
 export const BUBBLE_MAX_SIZE = 480
 export interface BubbleGeometry { x: number; y: number; size: number }
+/** Forme de la bulle vue par la géométrie : portrait (9:16) et paysage (16:9) ne sont pas carrés. */
+export type BubbleAspect = 'circle' | 'portrait' | 'landscape' | 'squircle'
 
-/** Bulle carrée contenue dans `bounds` (rétrécie si `bounds` est plus petit qu'elle). */
-export function constrainBubble(g: BubbleGeometry, bounds: Rect): BubbleGeometry {
-  const r = clampRectInside({ x: g.x, y: g.y, w: g.size, h: g.size }, bounds)
-  return { x: r.x, y: r.y, size: Math.min(r.w, r.h) }
+/** Dimensions de la fenêtre de la bulle ; `size` est toujours son plus grand côté. */
+export function bubbleDims(size: number, shape: BubbleAspect = 'circle'): { w: number; h: number } {
+  const short = Math.round((size * 9) / 16)
+  if (shape === 'portrait') return { w: short, h: size }
+  if (shape === 'landscape') return { w: size, h: short }
+  return { w: size, h: size }
+}
+
+/** Bulle contenue dans `bounds` (rétrécie si `bounds` est plus petit qu'elle, en gardant ses proportions). */
+export function constrainBubble(g: BubbleGeometry, bounds: Rect, shape: BubbleAspect = 'circle'): BubbleGeometry {
+  const d = bubbleDims(g.size, shape)
+  const r = clampRectInside({ x: g.x, y: g.y, w: d.w, h: d.h }, bounds)
+  if (r.w === d.w && r.h === d.h) return { x: r.x, y: r.y, size: g.size }
+  // Rétrécie : le plus grand côté dont les dimensions tiennent encore dans `bounds`.
+  let size = Math.max(r.w, r.h)
+  const fits = (n: number): boolean => { const k = bubbleDims(n, shape); return k.w <= bounds.w && k.h <= bounds.h }
+  while (size > 1 && !fits(size)) size--
+  const k = bubbleDims(size, shape)
+  const fit = clampRectInside({ x: r.x, y: r.y, w: k.w, h: k.h }, bounds)
+  return { x: fit.x, y: fit.y, size }
 }
 
 /** Taille + delta bornée à 120–480 (centre fixe, la bulle reste sous le curseur), puis contenue dans `bounds`. */
-export function resizeBubble(g: BubbleGeometry, delta: number, bounds: Rect): BubbleGeometry {
+export function resizeBubble(g: BubbleGeometry, delta: number, bounds: Rect, shape: BubbleAspect = 'circle'): BubbleGeometry {
   const size = Math.min(BUBBLE_MAX_SIZE, Math.max(BUBBLE_MIN_SIZE, Math.round(g.size + delta)))
-  const shift = Math.round((g.size - size) / 2)
-  return constrainBubble({ x: g.x + shift, y: g.y + shift, size }, bounds)
+  const before = bubbleDims(g.size, shape)
+  const after = bubbleDims(size, shape)
+  const shiftX = Math.round((before.w - after.w) / 2)
+  const shiftY = Math.round((before.h - after.h) / 2)
+  return constrainBubble({ x: g.x + shiftX, y: g.y + shiftY, size }, bounds, shape)
 }
 
 /** Position pendant un glissement : curseur − point de prise dans la bulle, contenue dans `bounds`. */
@@ -125,9 +146,10 @@ export function dragBubble(
   cursor: { x: number; y: number },
   grab: { x: number; y: number },
   size: number,
-  bounds: Rect
+  bounds: Rect,
+  shape: BubbleAspect = 'circle'
 ): BubbleGeometry {
-  return constrainBubble({ x: cursor.x - grab.x, y: cursor.y - grab.y, size }, bounds)
+  return constrainBubble({ x: cursor.x - grab.x, y: cursor.y - grab.y, size }, bounds, shape)
 }
 
 /** Position d'une fenêtre de taille `size` glissée : curseur − point de prise, contenue dans `bounds`. */

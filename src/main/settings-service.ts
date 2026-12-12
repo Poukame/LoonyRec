@@ -1,5 +1,6 @@
 import type { CaptureMode, Settings, Shortcuts } from '../shared/types';
-import { isBlurStrength } from '../shared/blur';
+import { isBlurQuality, isBlurStrength } from '../shared/blur';
+import { isBorderColor, isBorderWidth, isBubbleShape } from '../shared/bubble-look';
 import { parseZone } from '../shared/geometry';
 import { isLocale, t } from '../shared/i18n';
 import type { SettingsPatch } from '../shared/home-model';
@@ -66,6 +67,13 @@ export function applyPatch(current: Settings, patch: unknown): PatchResult {
       const zone = l['zone'] === null ? null : parseZone(l['zone']);
       if (l['zone'] !== null && !zone) return bad('zone');
       next.last.zone = zone;
+    }
+    if (l['blurQuality'] !== undefined) { if (!isBlurQuality(l['blurQuality'])) return bad('blurQuality'); next.last.blurQuality = l['blurQuality']; }
+    if (l['bubbleShape'] !== undefined) { if (!isBubbleShape(l['bubbleShape'])) return bad('bubbleShape'); next.last.bubbleShape = l['bubbleShape']; }
+    if (l['bubbleBorder'] !== undefined) {
+      const b = l['bubbleBorder'];
+      if (!isObj(b) || !isBorderColor(b['color']) || !isBorderWidth(b['width'])) return bad('bubbleBorder');
+      next.last.bubbleBorder = { color: b['color'].toLowerCase(), width: b['width'] };
     }
     if (l['mode'] !== undefined) { if (!MODES.includes(l['mode'] as CaptureMode)) return bad('mode'); next.last.mode = l['mode'] as CaptureMode; }
   }
