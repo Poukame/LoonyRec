@@ -2,7 +2,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Locale } from '../shared/i18n';
 import { IPC, type AppInfo, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
-import type { SaveResult, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
+import type { EditOpenInfo, SaveResult, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
+import type { Range } from '../shared/edit-model';
 import type { BarButton, BarView } from '../shared/recording-ui';
 import type { BlurQuality } from '../shared/blur';
 import type { BubbleLook } from '../shared/bubble-look';
@@ -94,6 +95,9 @@ const home = {
   discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),
   listUnfinished: (): Promise<UnfinishedSession[]> => invoke(IPC.homeListUnfinished),
   openFolder: (path: string): Promise<void> => invoke(IPC.homeOpenFolder, path),
+  editOpen: (): Promise<EditOpenInfo> => invoke(IPC.homeEditOpen),
+  editExport: (ranges: Range[]): Promise<void> => invoke(IPC.homeEditExport, ranges),
+  editLayout: (on: boolean): Promise<void> => invoke(IPC.homeEditLayout, on),
   captureShortcuts: (on: boolean): Promise<void> => invoke(IPC.homeCaptureShortcuts, on),
   onState: (cb: (s: RecState) => void): void => subscribe(IPC.homeState, cb),
   onProgress: (cb: (ratio: number) => void): void => subscribe(IPC.homeProgress, cb),

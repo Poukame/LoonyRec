@@ -1,3 +1,4 @@
+import { MIN_PIECE, type Range } from './edit-model';
 import { bcp47, t, type MessageKey } from './i18n';
 import type { CaptureMode, DisplayInfo, Rect, Settings, Shortcuts } from './types';
 
@@ -143,4 +144,24 @@ export function progressPercent(ratio: number): number {
 /** Nom de fichier d'un chemin (sans dossier). */
 export function fileName(p: string): string {
   return p.slice(p.lastIndexOf('/') + 1);
+}
+
+/** What the editor needs to show the video that was just recorded. */
+export interface EditOpenInfo { mediaUrl: string; durationSec: number; hasWebcam: boolean }
+
+/**
+ * Ranges to keep, sent by the editor: finite, ordered, not overlapping, each at least MIN_PIECE long,
+ * inside the video (a rounding overshoot of 10 ms is clamped). Anything else throws.
+ */
+export function validateRanges(raw: unknown, duration: number): Range[] {
+  const invalid = (): Error => new Error(t('error.invalidRanges'));
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 1000) throw invalid();
+  let prevEnd = 0;
+  return raw.map((r: unknown) => {
+    const { start, end } = (typeof r === 'object' && r !== null ? r : {}) as Record<string, unknown>;
+    if (typeof start !== 'number' || typeof end !== 'number' || !Number.isFinite(start) || !Number.isFinite(end)) throw invalid();
+    if (start < 0 || end - start < MIN_PIECE - 1e-9 || end > duration + 0.01 || start < prevEnd - 1e-6) throw invalid();
+    prevEnd = end;
+    return { start, end: Math.min(end, duration) };
+  });
 }

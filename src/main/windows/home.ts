@@ -1,13 +1,15 @@
 import { join } from 'node:path';
 import { stat } from 'node:fs/promises';
-import { BrowserWindow, desktopCapturer, dialog, screen, shell } from 'electron';
+import { BrowserWindow, desktopCapturer, dialog, screen, shell, type Rectangle } from 'electron';
 import { IPC } from '../../shared/ipc';
 import { BLUR_QUALITY_DEFAULT, clampBlurStrength, isBlurQuality } from '../../shared/blur';
 import { parseBubbleLook } from '../../shared/bubble-look';
 import { t } from '../../shared/i18n';
-import { shortcutTaken, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
+import type { Range } from '../../shared/edit-model';
+import { shortcutTaken, validateRanges, type EditOpenInfo, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
+import { alreadyBusy } from '../recording/start-request';
 import { findDuplicateShortcuts, validateOutputDir } from '../settings';
 import { applyPatch, type SettingsService } from '../settings-service';
 import { defaultMicName, listMics, type AudioSource } from '../system/pactl';
@@ -39,6 +41,12 @@ export interface HomeDeps {
   isActiveSession(id: string): boolean;
   startRecording(cfg: StartRequest): Promise<void>;
   finalizeSession(id: string): Promise<void>;
+  /** A recording, an assembly or an export is running (or about to): nothing else may start. */
+  busy(): boolean;
+  /** The video just recorded, ready for the editor (rejects when there is none). */
+  editOpen(): Promise<EditOpenInfo>;
+  /** Exports the ranges to keep of that video; reports progress and the result through the home events. */
+  editExport(ranges: Range[]): Promise<void>;
   /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
   captureShortcuts(on: boolean): void;
   /** Icône de la fenêtre (barre des tâches). */
@@ -112,6 +120,12 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     },
     listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
+    editOpen: (): Promise<EditOpenInfo> => deps.editOpen(),
+    async editExport(raw: unknown): Promise<void> {
+      if (deps.busy()) throw new Error(alreadyBusy());
+      const info = await deps.editOpen();
+      await deps.editExport(validateRanges(raw, info.durationSec));
+    },
     captureShortcuts: (on: boolean): void => deps.captureShortcuts(on === true),
   };
 }
@@ -183,6 +197,9 @@ export interface HomeEvents {
 
 export interface HomeWindow { window: BrowserWindow; events: HomeEvents }
 
+/** Window size while the editor is open: room for a large preview (capped to the screen's work area). */
+const EDITOR_SIZE = { w: 1100, h: 800 };
+
 export function createHomeWindow(deps: HomeDeps): HomeWindow {
   const win = new BrowserWindow({
     width: 460,
@@ -218,7 +235,30 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeDiscardSession, (_e, id: string) => h.discardSession(id));
   ipc.handle(IPC.homeListUnfinished, () => h.listUnfinished());
   ipc.handle(IPC.homeOpenFolder, (_e, p: string) => h.openFolder(p));
+  ipc.handle(IPC.homeEditOpen, () => h.editOpen());
+  ipc.handle(IPC.homeEditExport, (_e, ranges: unknown) => h.editExport(ranges));
   ipc.handle(IPC.homeCaptureShortcuts, (_e, on: boolean) => h.captureShortcuts(on));
+  // The editor grows the window for its preview and gives the old size back on leaving
+  // (a window the user maximized or put in full screen is left alone).
+  let sizeBeforeEditor: Rectangle | null = null;
+  ipc.handle(IPC.homeEditLayout, (_e, on: unknown) => {
+    if (win.isDestroyed()) return;
+    if (on === true) {
+      if (sizeBeforeEditor || win.isMaximized() || win.isFullScreen()) return;
+      const cur = win.getBounds();
+      sizeBeforeEditor = cur;
+      const area = screen.getDisplayMatching(cur).workArea;
+      const width = Math.min(Math.max(cur.width, EDITOR_SIZE.w), area.width);
+      const height = Math.min(Math.max(cur.height, EDITOR_SIZE.h), area.height);
+      win.setBounds({
+        x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height,
+      });
+    } else {
+      const before = sizeBeforeEditor;
+      sizeBeforeEditor = null;
+      if (before && !win.isMaximized() && !win.isFullScreen()) win.setBounds(before);
+    }
+  });
   // Page rechargée ou fenêtre quittée pendant une saisie : les raccourcis ne restent jamais suspendus.
   win.webContents.on('did-finish-load', () => deps.captureShortcuts(false));
   win.on('blur', () => deps.captureShortcuts(false));

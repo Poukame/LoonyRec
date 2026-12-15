@@ -57,6 +57,16 @@ Can be changed in Settings. A shortcut must include Ctrl, Alt or Super (Shift al
 - Crash recovery: if the app stops during a recording, the raw files stay in place and the session can be recovered from the home window. A session with no segment at all (stopped right after the countdown) is deleted at startup.
 - Assembly: if the hardware encoder (VAAPI) fails, assembly is automatically retried with software encoding (libx264).
 
+## Editing after recording
+
+On the "Video ready" screen, **Edit** opens a simple editor for the video you just recorded (only that one: it is not available for older files).
+
+- **Split here** (`S`) cuts the video at the playhead. Click a part (or move the playhead into it) and press **Delete** to remove it, **Restore** to bring it back. The two handles at the ends of the timeline trim the start and the end.
+- **Space** plays or pauses (removed parts are skipped, as in the final video), the arrow keys move the playhead by 0.1 s (1 s with Shift), `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo.
+- **Export** writes a new file next to the original, `..._edited.mp4` (then `_edited-2`, `_edited-3`…, never overwriting anything). The original is left untouched. If a separate webcam file exists, it is cut the same way (`..._webcam_edited.mp4`).
+- Cuts are exact to the frame: the export re-encodes the video (same encoder as the assembly, with the same fallback to software encoding), so it takes a bit of time.
+- Out of scope: titles, transitions, music, zoom, reordering parts.
+
 ## Blur
 
 Two modes:

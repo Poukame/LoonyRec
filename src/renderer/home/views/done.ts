@@ -5,6 +5,7 @@ import { t } from '../../../shared/i18n';
 export interface DoneCtx {
   api: Window['myloom']['home'];
   result: { mainPath: string; webcamPath: string | null };
+  edit(): void;
   again(): void;
 }
 
@@ -27,5 +28,6 @@ export function mountDone(root: HTMLElement, ctx: DoneCtx): void {
           },
         },
       }, t('done.openFolder')),
+      el('button', { type: 'button', class: 'secondary', on: { click: ctx.edit } }, t('done.edit')),
       el('button', { type: 'button', class: 'primary', on: { click: ctx.again } }, t('done.again')))));
 }

@@ -51,6 +51,11 @@ export const IPC = {
   homeDiscardSession: 'home:discard-session',
   homeListUnfinished: 'home:list-unfinished',
   homeOpenFolder: 'home:open-folder',
+  /** Editor: info about the video just recorded, then export of the ranges to keep. */
+  homeEditOpen: 'home:edit-open',
+  homeEditExport: 'home:edit-export',
+  /** Editor opened (true: the window grows to give the preview room) or left (false: it gets its size back). */
+  homeEditLayout: 'home:edit-layout',
   /** Saisie d'un raccourci (Réglages) : true suspend les raccourcis globaux de l'appli, false les rétablit. */
   homeCaptureShortcuts: 'home:capture-shortcuts',
   // Accueil : main → renderer (événements émis par le contrôleur, Task 12)

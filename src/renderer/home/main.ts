@@ -1,5 +1,6 @@
 import { el } from './dom';
 import { mountDone } from './views/done';
+import { mountEditor } from './views/editor';
 import { mountProgress, type ProgressHandle } from './views/progress';
 import { mountSettings } from './views/settings';
 import { mountSetup, type SetupPick } from './views/setup';
@@ -14,12 +15,23 @@ let progress: ProgressHandle | null = null;
 let notify: ((message: string) => void) | null = null;
 let stateListener: ((s: RecState) => void) | null = null;
 let triggerStart: (() => void) | null = null;
+/** Editor view cleanup (keyboard listener, video), run when another view replaces it. */
+let teardown: (() => void) | null = null;
+/** Bumped by every view change: an editor still loading when the user moved on is not shown. */
+let viewToken = 0;
+type DoneResult = { mainPath: string; webcamPath: string | null };
+let lastResult: DoneResult | null = null;
+/** An export started from the editor is running: a failure goes back to the "Video ready" screen, not to the start view. */
+let exportingEdit = false;
 /** Fenêtre / zone choisies : conservées quand on quitte la vue de départ (Réglages, vidéo prête). */
 const pick: SetupPick = { windowXid: null, zone: null };
 /** Redessine la vue affichée (changement de langue). */
 let redraw: () => void = () => undefined;
 
 function clear(): void {
+  teardown?.();
+  teardown = null;
+  viewToken++;
   progress = null; notify = null; stateListener = null; triggerStart = null;
   root.replaceChildren();
 }
@@ -45,10 +57,39 @@ function showProgress(): void {
   progress = mountProgress(root);
 }
 
-function showDone(r: { mainPath: string; webcamPath: string | null }): void {
+function showDone(r: DoneResult): void {
   clear();
+  lastResult = r;
+  exportingEdit = false;
   redraw = () => showDone(r);
-  mountDone(root, { api, result: r, again: () => showSetup() });
+  mountDone(root, { api, result: r, edit: () => showEditor(r), again: () => showSetup() });
+}
+
+/** The editor keeps its edits only while it is open: a language change does not redraw it. */
+function showEditor(r: DoneResult): void {
+  clear();
+  redraw = () => undefined;
+  const token = viewToken;
+  api.editOpen().then((info) => {
+    if (token !== viewToken) return;
+    void api.editLayout(true).catch(() => undefined);
+    const handle = mountEditor(root, {
+      info,
+      back: () => showDone(r),
+      exportRanges: (ranges) => {
+        exportingEdit = true;
+        return api.editExport(ranges).catch((e: unknown) => { exportingEdit = false; throw e; });
+      },
+    });
+    teardown = () => {
+      handle.destroy();
+      void api.editLayout(false).catch(() => undefined);
+    };
+  }, (e: unknown) => {
+    if (token !== viewToken) return;
+    showDone(r);
+    root.prepend(el('p', { class: 'banner error', role: 'alert' }, e instanceof Error ? e.message : String(e)));
+  });
 }
 
 api.onState((s) => {
@@ -59,8 +100,11 @@ api.onState((s) => {
 api.onProgress((r) => progress?.update(r));
 api.onDone((r) => showDone(r));
 api.onError((message) => {
-  // Une erreur pendant l'assemblage ramène à l'accueil, où le message reste affiché.
-  if (progress) showSetup();
+  // Une erreur pendant l'assemblage ramène à l'accueil, où le message reste affiché ;
+  // après l'export d'une vidéo modifiée, elle ramène à « Vidéo prête » (l'original est intact).
+  if (progress) {
+    if (exportingEdit && lastResult) showDone(lastResult); else showSetup();
+  }
   if (notify) notify(message); else root.prepend(el('p', { class: 'banner error', role: 'alert' }, message));
 });
 

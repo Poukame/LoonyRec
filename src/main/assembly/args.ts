@@ -20,7 +20,7 @@ export interface AssemblyInput {
 const WEBCAM_DEFAULT: Size = { w: 1280, h: 720 };
 
 /** Nombre pour une chaîne de filtres : au plus 3 décimales, jamais de notation exponentielle. */
-const num = (v: number): string => String(Number(v.toFixed(3)));
+export const num = (v: number): string => String(Number(v.toFixed(3)));
 
 /**
  * Pixellisation puis flou : appliqué au crop de la zone (yuv420p). Le bloc grandit avec la zone
@@ -51,6 +51,33 @@ function webcamSize(segments: AssemblySegment[]): Size {
   return { w: r.w, h: r.h };
 }
 
+/** Start of every ffmpeg command: quiet logs, plus the VAAPI device when encoding in hardware. */
+export function ffmpegHead(vaapi: boolean): string[] {
+  const args = ['-hide_banner', '-loglevel', 'error'];
+  if (vaapi) args.push('-vaapi_device', '/dev/dri/renderD128');
+  return args;
+}
+
+/**
+ * End of every ffmpeg command: expects the graph to end on `[vc]` (and `[ac]` when `withAudio`);
+ * adds the hardware upload when needed, then the mappings, encoder, audio codec and output flags.
+ */
+export function ffmpegTail(graph: string[], o: { vaapi: boolean; withAudio: boolean; outPath: string }): string[] {
+  const g = [...graph];
+  let vOut = 'vc';
+  if (o.vaapi) {
+    g.push('[vc]format=nv12,hwupload[vh]');
+    vOut = 'vh';
+  }
+  const args = ['-filter_complex', g.join(';'), '-map', `[${vOut}]`];
+  if (o.withAudio) args.push('-map', '[ac]');
+  if (o.vaapi) args.push('-c:v', 'h264_vaapi', '-qp', '20');
+  else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p');
+  if (o.withAudio) args.push('-c:a', 'aac', '-b:a', '160k');
+  args.push('-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', '-y', o.outPath);
+  return args;
+}
+
 export function buildAssemblyArgs(i: AssemblyInput): string[] {
   if (i.segments.length === 0) throw new Error('assemblage : aucun segment à assembler');
   const screen = i.kind === 'main' && i.mode !== 'webcam';
@@ -59,8 +86,7 @@ export function buildAssemblyArgs(i: AssemblyInput): string[] {
   const scale = `scale=${size.w}:${size.h},setsar=1`;
   const vaapi = i.encoder === 'h264_vaapi';
 
-  const args = ['-hide_banner', '-loglevel', 'error'];
-  if (vaapi) args.push('-vaapi_device', '/dev/dri/renderD128');
+  const args = ffmpegHead(vaapi);
 
   let next = 0;
   const idx = i.segments.map((s) => {
@@ -127,17 +153,6 @@ export function buildAssemblyArgs(i: AssemblyInput): string[] {
 
   const n = i.segments.length;
   graph.push(`${concatIn.join('')}concat=n=${n}:v=1:a=${withAudio ? 1 : 0}[vc]${withAudio ? '[ac]' : ''}`);
-  let vOut = 'vc';
-  if (vaapi) {
-    graph.push('[vc]format=nv12,hwupload[vh]');
-    vOut = 'vh';
-  }
-
-  args.push('-filter_complex', graph.join(';'), '-map', `[${vOut}]`);
-  if (withAudio) args.push('-map', '[ac]');
-  if (vaapi) args.push('-c:v', 'h264_vaapi', '-qp', '20');
-  else args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p');
-  if (withAudio) args.push('-c:a', 'aac', '-b:a', '160k');
-  args.push('-movflags', '+faststart', '-progress', 'pipe:1', '-nostats', '-y', i.outPath);
+  args.push(...ffmpegTail(graph, { vaapi, withAudio, outPath: i.outPath }));
   return args;
 }

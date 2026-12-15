@@ -1,0 +1,67 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { exportEdit } from '../../src/main/edit/export';
+import { probeMedia } from '../../src/main/system/ffprobe';
+
+let dir: string;
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'LoonyRec-edit-'));
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const T = 60_000;
+
+/** A 4 s clip like the assembly output: H.264 + AAC (optional) in an mp4. */
+function makeClip(path: string, withAudio: boolean): void {
+  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=30'];
+  if (withAudio) args.push('-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000');
+  args.push('-t', '4', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p');
+  if (withAudio) args.push('-c:a', 'aac');
+  args.push(path);
+  execFileSync('ffmpeg', args);
+}
+
+describe('export of an edited video (real ffmpeg)', () => {
+  test('keeps only the chosen ranges, with audio, and leaves the original untouched', async () => {
+    const src = join(dir, 'a.mp4');
+    makeClip(src, true);
+    const before = await probeMedia(src);
+    const out = await exportEdit({ mainPath: src, webcamPath: null }, [{ start: 0, end: 1 }, { start: 2, end: 3.5 }], 'libx264', () => undefined);
+    expect(out.mainPath).toBe(join(dir, 'a_edited.mp4'));
+    const info = await probeMedia(out.mainPath);
+    expect(info.durationSec).toBeGreaterThan(2.35);
+    expect(info.durationSec).toBeLessThan(2.65);
+    expect(info.hasAudio).toBe(true);
+    expect(info.width).toBe(320);
+    expect(info.height).toBe(240);
+    expect(await probeMedia(src)).toEqual(before);
+  }, T);
+
+  test('a video without audio exports without an audio track; a second export gets the next name', async () => {
+    const src = join(dir, 'b.mp4');
+    makeClip(src, false);
+    const first = await exportEdit({ mainPath: src, webcamPath: null }, [{ start: 1, end: 3 }], 'libx264', () => undefined);
+    const second = await exportEdit({ mainPath: src, webcamPath: null }, [{ start: 1, end: 3 }], 'libx264', () => undefined);
+    expect(second.mainPath).toBe(join(dir, 'b_edited-2.mp4'));
+    const info = await probeMedia(first.mainPath);
+    expect(info.hasAudio).toBe(false);
+    expect(info.durationSec).toBeGreaterThan(1.85);
+    expect(info.durationSec).toBeLessThan(2.15);
+  }, T);
+
+  test('the webcam file gets the same cuts', async () => {
+    const main = join(dir, 'c.mp4');
+    const cam = join(dir, 'c_webcam.mp4');
+    makeClip(main, true);
+    makeClip(cam, false);
+    const out = await exportEdit({ mainPath: main, webcamPath: cam }, [{ start: 0.5, end: 1.5 }, { start: 3, end: 4 }], 'libx264', () => undefined);
+    expect(out.webcamPath).toBe(join(dir, 'c_webcam_edited.mp4'));
+    const [m, w] = await Promise.all([probeMedia(out.mainPath), probeMedia(out.webcamPath!)]);
+    expect(Math.abs(m.durationSec - w.durationSec)).toBeLessThan(0.1);
+    expect(m.durationSec).toBeGreaterThan(1.85);
+    expect(m.durationSec).toBeLessThan(2.15);
+  }, T);
+});

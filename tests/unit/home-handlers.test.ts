@@ -212,3 +212,35 @@ describe('conversions', () => {
     expect(r).toEqual([{ xid: 10, title: 'Autre', thumbnailDataUrl: 'data:image/png;base64,AA' }]);
   });
 });
+
+describe('home handlers : éditeur', () => {
+  const info = { mediaUrl: 'loonyrec-media://last/video.mp4', durationSec: 10, hasWebcam: false };
+  const editSetup = (busy = false) => {
+    const editExport = vi.fn(async (_ranges: unknown) => undefined);
+    const { h } = setup({ busy: vi.fn(() => busy), editOpen: vi.fn(async () => info), editExport });
+    return { h, editExport };
+  };
+
+  test('editOpen relaie la réponse du processus principal', async () => {
+    expect(await editSetup().h.editOpen()).toEqual(info);
+  });
+
+  test('editExport transmet les plages validées', async () => {
+    const { h, editExport } = editSetup();
+    await h.editExport([{ start: 0, end: 2 }, { start: 5, end: 10 }]);
+    expect(editExport).toHaveBeenCalledWith([{ start: 0, end: 2 }, { start: 5, end: 10 }]);
+  });
+
+  test('editExport refuse des plages invalides sans rien exporter', async () => {
+    const { h, editExport } = editSetup();
+    await expect(h.editExport([{ start: 0, end: 99 }])).rejects.toThrow('pas valides');
+    await expect(h.editExport('nope')).rejects.toThrow('pas valides');
+    expect(editExport).not.toHaveBeenCalled();
+  });
+
+  test('editExport est refusé pendant un enregistrement ou un assemblage', async () => {
+    const { h, editExport } = editSetup(true);
+    await expect(h.editExport([{ start: 0, end: 2 }])).rejects.toThrow('déjà en cours');
+    expect(editExport).not.toHaveBeenCalled();
+  });
+});

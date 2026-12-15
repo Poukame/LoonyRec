@@ -2,8 +2,9 @@ import { rmSync } from 'node:fs';
 import { migrateLegacyUserData } from './migrate';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, Notification, screen, session, type MenuItemConstructorOptions } from 'electron';
-import { fileName, refusedShortcutsMessage } from '../shared/home-model';
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
+import type { Range } from '../shared/edit-model';
+import { fileName, refusedShortcutsMessage, type EditOpenInfo } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
@@ -11,6 +12,8 @@ import type { DisplayInfo, Rect, RecState, Shortcuts } from '../shared/types';
 import { assembleJournal, outputPaths } from './assembly/session';
 import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
+import { exportEdit } from './edit/export';
+import { serveVideo } from './edit/media';
 import { RecordingController, type RecordingConfig } from './recording/controller';
 import { alreadyBusy, bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from './recording/start-request';
 import { SessionStore } from './session/store';
@@ -18,6 +21,7 @@ import { nextOutputBase, validateOutputDir } from './settings';
 import { createSettingsService, type SettingsService } from './settings-service';
 import { applyShortcuts, clearShortcuts, createShortcutKeeper, refusedShortcuts } from './shortcuts';
 import { detectEncoder } from './system/encoder';
+import { probeMedia } from './system/ffprobe';
 import { canUseParentDeathSignal, parentDeathLaunch } from './system/pdeathsig';
 import { listMics, systemAudioSource } from './system/pactl';
 import { activateWindow, getWindowRect } from './system/x11';
@@ -26,6 +30,15 @@ import { createBubbleWindow } from './windows/bubble';
 import { createControlBar } from './windows/controlbar';
 import { createHomeWindow, toDisplayInfos } from './windows/home';
 import { createOverlayWindow } from './windows/overlay';
+
+// Preview of the video just recorded in the editor (served by protocol.handle below, never any other file).
+const MEDIA_SCHEME = 'loonyrec-media';
+protocol.registerSchemesAsPrivileged([
+  { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+]);
+
+/** `finalizing` value while an edited video is being exported (not a session id). */
+const EDIT_JOB = 'edit-export';
 
 // Développement/tests (jamais dans l'appli empaquetée) : caméra et micro factices de Chromium, sans invite.
 if (!app.isPackaged && process.env['MYLOOM_FAKE_MEDIA'] === '1') {
@@ -115,7 +128,8 @@ async function micSourceFor(name: string): Promise<string> {
 
 app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === 'media');
+    // Camera/microphone for the bubble, and the editor's full-screen preview; everything else is refused.
+    callback(permission === 'media' || permission === 'fullscreen');
   });
   try {
     const migrated = migrateLegacyUserData(app.getPath('appData'), app.getPath('userData'));
@@ -156,6 +170,7 @@ app.whenReady().then(async () => {
   let elapsedMs = 0;
   let lastState: RecState = 'idle';
   let bubbleView: BubbleView = 'none';            // bulle caméra de l'enregistrement en cours (masquable)
+  let lastDone: { mainPath: string; webcamPath: string | null } | null = null; // the only video the editor may open
 
   /** Bulle de l'enregistrement : visible au départ, masquable depuis la barre ou le tray. */
   const setBubbleView = (v: BubbleView): void => {
@@ -214,6 +229,7 @@ app.whenReady().then(async () => {
   };
 
   const onDone = (r: { mainPath: string; webcamPath: string | null }): void => {
+    lastDone = r;
     home.events.done(r);
     showHome();
     notify(t('done.title'), fileName(r.mainPath));
@@ -411,6 +427,46 @@ app.whenReady().then(async () => {
     }
   }
 
+  // --- Editor: preview and export of the video just recorded -----------------
+  protocol.handle(MEDIA_SCHEME, (req) => lastDone
+    ? serveVideo(lastDone.mainPath, req.headers.get('range'))
+    : new Response('not found', { status: 404 }));
+
+  async function editOpen(): Promise<EditOpenInfo> {
+    const src = lastDone;
+    if (!src) throw new Error(t('error.noEditVideo'));
+    const info = await probeMedia(src.mainPath).catch(() => { throw new Error(t('error.noEditVideo')); });
+    return { mediaUrl: `${MEDIA_SCHEME}://last/video.mp4?v=${Date.now()}`, durationSec: info.durationSec, hasWebcam: src.webcamPath !== null };
+  }
+
+  /** Writes the edited copy; behaves like finalizeSession (progress view, done event, error banner, killed on quit). */
+  async function exportEdited(ranges: Range[]): Promise<void> {
+    const src = lastDone;
+    if (!src) throw new Error(t('error.noEditVideo'));
+    if (starting || finalizing || controller.state !== 'idle') throw new Error(alreadyBusy());
+    finalizing = EDIT_JOB;
+    home.events.state('assembling');
+    const job = { abort: new AbortController(), parts: [] as string[] };
+    runningAssembly = job;
+    try {
+      const r = await exportEdit(src, ranges, encoder, (p) => home.events.progress(p), {
+        run: (args, totalSec, cb) => runAssembly(args, totalSec, cb, launchers.assembly(job.abort.signal)),
+        aborted: () => job.abort.signal.aborted,
+        onParts: (parts) => { job.parts.push(...parts); },
+      });
+      onDone(r);
+    } catch (e) {
+      console.error('[edit] export failed:', e);
+      showHome();
+      onError(t('error.edit', { detail: errMsg(e) }));
+    } finally {
+      if (runningAssembly === job) runningAssembly = null;
+      finalizing = null;
+      home.events.state('idle');
+      showHome();
+    }
+  }
+
   // --- Raccourcis globaux ----------------------------------------------------
   const shortcutHandlers = {
     startStop: () => control('startStop'),
@@ -456,6 +512,9 @@ app.whenReady().then(async () => {
     isActiveSession: (id) => id === activeSessionId || id === finalizing,
     startRecording: (cfg) => startRecording(cfg),
     finalizeSession,
+    busy: () => starting || finalizing !== null || controller.state !== 'idle',
+    editOpen,
+    editExport: exportEdited,
     captureShortcuts: (on) => {
       if (on) shortcuts.suspend();
       else shortcuts.resume(); // un refus éventuel est signalé à l'enregistrement des réglages
