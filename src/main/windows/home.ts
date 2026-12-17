@@ -6,7 +6,7 @@ import { BLUR_QUALITY_DEFAULT, clampBlurStrength, isBlurQuality } from '../../sh
 import { parseBubbleLook } from '../../shared/bubble-look';
 import { t } from '../../shared/i18n';
 import type { Range } from '../../shared/edit-model';
-import { shortcutTaken, validateRanges, type EditOpenInfo, type SaveResult, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
+import { shortcutTaken, validateRanges, type EditOpenInfo, type SaveResult, type WaveformData, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
 import { alreadyBusy } from '../recording/start-request';
@@ -47,6 +47,8 @@ export interface HomeDeps {
   editOpen(): Promise<EditOpenInfo>;
   /** Exports the ranges to keep of that video; reports progress and the result through the home events. */
   editExport(ranges: Range[]): Promise<void>;
+  /** Sound levels of that video for the waveform (null: it has no sound). */
+  editWaveform(): Promise<WaveformData | null>;
   /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
   captureShortcuts(on: boolean): void;
   /** Icône de la fenêtre (barre des tâches). */
@@ -121,6 +123,7 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
     editOpen: (): Promise<EditOpenInfo> => deps.editOpen(),
+    editWaveform: (): Promise<WaveformData | null> => deps.editWaveform(),
     async editExport(raw: unknown): Promise<void> {
       if (deps.busy()) throw new Error(alreadyBusy());
       const info = await deps.editOpen();
@@ -237,6 +240,7 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeOpenFolder, (_e, p: string) => h.openFolder(p));
   ipc.handle(IPC.homeEditOpen, () => h.editOpen());
   ipc.handle(IPC.homeEditExport, (_e, ranges: unknown) => h.editExport(ranges));
+  ipc.handle(IPC.homeEditWaveform, () => h.editWaveform());
   ipc.handle(IPC.homeCaptureShortcuts, (_e, on: boolean) => h.captureShortcuts(on));
   // The editor grows the window for its preview and gives the old size back on leaving
   // (a window the user maximized or put in full screen is left alone).

@@ -12,6 +12,7 @@ let root: HTMLElement;
 let handle: EditorHandle;
 let video: HTMLVideoElement;
 let time = 0;
+let waveform: { resolve(d: { peaksPerSec: number; peaks: Uint8Array } | null): void; reject(e: Error): void };
 
 const frame = (): Promise<void> => new Promise((r) => setTimeout(r, 40));
 const btn = (label: string): HTMLButtonElement => {
@@ -39,6 +40,7 @@ beforeEach(async () => {
     info: { mediaUrl: 'x://video.mp4', durationSec: 12, hasWebcam: false },
     exportRanges: vi.fn(async () => undefined),
     back: vi.fn(),
+    loadWaveform: () => new Promise((resolve, reject) => { waveform = { resolve, reject }; }),
   });
   video = root.querySelector('video') as HTMLVideoElement;
   Object.defineProperty(video, 'currentTime', { configurable: true, get: () => time, set: (x: number) => { time = x; } });
@@ -114,4 +116,62 @@ describe('editor view', () => {
     cuts()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(Number.parseFloat(cuts()[0].style.left)).toBeCloseTo((6.1 / 12) * 100, 1);
   });
+
+  const zoomLevel = (): string => root.querySelector('.zoom-level')?.textContent ?? '';
+  const waveMessage = (): HTMLElement => root.querySelector('.wave-msg') as HTMLElement;
+  const labelled = (label: string): HTMLButtonElement => root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+  const key = (k: string): void => { document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })); };
+
+  test('the zoom buttons and keys double, halve and reset the zoom, within ×1 to ×32', () => {
+    expect(zoomLevel()).toBe('×1');
+    expect(labelled('Dézoomer').disabled).toBe(true);
+    labelled('Zoomer').click();
+    expect(zoomLevel()).toBe('×2');
+    key('+');
+    key('=');
+    expect(zoomLevel()).toBe('×8');
+    for (let i = 0; i < 5; i++) key('+');
+    expect(zoomLevel()).toBe('×32');
+    expect(labelled('Zoomer').disabled).toBe(true);
+    key('-');
+    expect(zoomLevel()).toBe('×16');
+    key('0');
+    expect(zoomLevel()).toBe('×1');
+  });
+
+  test('zooming widens the scrolled timeline, so the bar and the waveform grow together', () => {
+    const inner = root.querySelector('.tl-inner') as HTMLElement;
+    labelled('Zoomer').click();
+    labelled('Zoomer').click();
+    expect(inner.style.width).toBe('400%');
+    expect(inner.querySelector('.track')).not.toBeNull();
+    expect(inner.querySelector('.wave')).not.toBeNull();
+  });
+
+  test('the waveform shows a message while loading, and for a video without sound', async () => {
+    expect(waveMessage().hidden).toBe(false);
+    expect(waveMessage().textContent).toBe('Lecture du son…');
+    waveform.resolve(null);
+    await frame();
+    expect(waveMessage().textContent).toBe('Cette vidéo n’a pas de son');
+  });
+
+  test('the message goes away once the sound is read', async () => {
+    waveform.resolve({ peaksPerSec: 10, peaks: new Uint8Array(120).fill(128) });
+    await frame();
+    expect(waveMessage().hidden).toBe(true);
+  });
+
+  test('a waveform that cannot be read says so', async () => {
+    waveform.reject(new Error('boom'));
+    await frame();
+    expect(waveMessage().textContent).toBe('La forme d’onde n’a pas pu être lue.');
+  });
+
+  test('pressing on the waveform moves the playhead, like the timeline bar', async () => {
+    const wave = root.querySelector('.wave') as HTMLElement;
+    wave.dispatchEvent(new PointerEvent('pointerdown', { clientX: 500, bubbles: true, pointerId: 1 }));
+    expect(time).toBeCloseTo(6, 5);
+  });
 });
+

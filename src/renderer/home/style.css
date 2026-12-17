@@ -90,7 +90,7 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .editor .clock { font-family: ui-monospace, monospace; }
 .editor .result, .editor .small { margin: 0; }
 .editor .small { font-size: 12px; }
-.track { position: relative; height: 44px; margin: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; touch-action: none; user-select: none; }
+.track { position: relative; height: 44px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; touch-action: none; user-select: none; }
 .layer, .track .shade, .track .piece { position: absolute; top: 0; bottom: 0; }
 .layer { left: 0; right: 0; overflow: hidden; border-radius: 5px; }
 .track .piece { background: var(--accent); border-left: 1px solid var(--bg); box-sizing: border-box; }
@@ -101,3 +101,27 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; background: #fff; border-radius: 4px; cursor: ew-resize; opacity: 0.9; }
 .handle.cut { width: 8px; margin-left: -4px; }
 .handle:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+
+/* Zoomable timeline: ruler, timeline bar and waveform scroll together; the overview shows the whole video. */
+.zoom { display: flex; align-items: center; gap: 6px; }
+.zoom button { padding: 4px 10px; }
+.zoom input[type=range] { width: 110px; accent-color: var(--accent); }
+.zoom .zoom-level { font-family: ui-monospace, monospace; font-size: 12px; min-width: 30px; text-align: right; }
+.overview { position: relative; height: 16px; margin: 0 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; cursor: pointer; touch-action: none; }
+.overview canvas { position: absolute; left: 0; top: 0; }
+.overview .ov-win { position: absolute; top: 0; bottom: 0; border: 1px solid #fff; border-radius: 3px; background: rgba(255, 255, 255, 0.12); pointer-events: none; }
+.overview .ov-head { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; pointer-events: none; }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; flex-shrink: 0; }
+.tl-scroll::-webkit-scrollbar { height: 10px; }
+.tl-scroll::-webkit-scrollbar-track { background: var(--panel); border-radius: 5px; }
+.tl-scroll::-webkit-scrollbar-thumb { background: #4a4d5a; border-radius: 5px; }
+.tl-inner { position: relative; padding: 0 8px 6px; min-width: 100%; }
+.ruler { position: relative; height: 18px; margin-bottom: 4px; overflow: hidden; }
+.ruler canvas { position: absolute; top: 0; }
+.lanes { position: relative; cursor: pointer; touch-action: none; user-select: none; }
+.wave { position: relative; height: 64px; margin-top: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.wave canvas { position: absolute; top: 0; }
+.wave .wave-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.wave .wave-msg[hidden] { display: none; }
+/* The playhead runs down through the waveform (1px border + 6px gap + 64px waveform + 4px). */
+.lanes .playhead { bottom: -75px; z-index: 2; }

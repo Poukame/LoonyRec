@@ -54,6 +54,8 @@ export const IPC = {
   /** Editor: info about the video just recorded, then export of the ranges to keep. */
   homeEditOpen: 'home:edit-open',
   homeEditExport: 'home:edit-export',
+  /** Sound levels of the video open in the editor (null: it has no sound). */
+  homeEditWaveform: 'home:edit-waveform',
   /** Editor opened (true: the window grows to give the preview room) or left (false: it gets its size back). */
   homeEditLayout: 'home:edit-layout',
   /** Saisie d'un raccourci (Réglages) : true suspend les raccourcis globaux de l'appli, false les rétablit. */

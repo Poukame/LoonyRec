@@ -149,6 +149,9 @@ export function fileName(p: string): string {
 /** What the editor needs to show the video that was just recorded. */
 export interface EditOpenInfo { mediaUrl: string; durationSec: number; hasWebcam: boolean }
 
+/** Sound level of the video for the editor's waveform: one byte (0 = silence, 255 = full scale) per 1/peaksPerSec s. */
+export interface WaveformData { peaksPerSec: number; peaks: Uint8Array }
+
 /**
  * Ranges to keep, sent by the editor: finite, ordered, not overlapping, each at least MIN_PIECE long,
  * inside the video (a rounding overshoot of 10 ms is clamped). Anything else throws.

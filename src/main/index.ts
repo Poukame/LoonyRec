@@ -4,7 +4,7 @@ import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
 import type { Range } from '../shared/edit-model';
-import { fileName, refusedShortcutsMessage, type EditOpenInfo } from '../shared/home-model';
+import { fileName, refusedShortcutsMessage, type EditOpenInfo, type WaveformData } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
@@ -14,6 +14,7 @@ import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
 import { exportEdit } from './edit/export';
 import { serveVideo } from './edit/media';
+import { extractWaveform } from './edit/waveform';
 import { RecordingController, type RecordingConfig } from './recording/controller';
 import { alreadyBusy, bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from './recording/start-request';
 import { SessionStore } from './session/store';
@@ -439,6 +440,25 @@ app.whenReady().then(async () => {
     return { mediaUrl: `${MEDIA_SCHEME}://last/video.mp4?v=${Date.now()}`, durationSec: info.durationSec, hasWebcam: src.webcamPath !== null };
   }
 
+  /** Waveform of the last video, computed once per file (the editor may be reopened). */
+  let waveform: { path: string; data: Promise<WaveformData | null> } | null = null;
+  function editWaveform(): Promise<WaveformData | null> {
+    const src = lastDone;
+    if (!src) return Promise.reject(new Error(t('error.noEditVideo')));
+    if (waveform?.path !== src.mainPath) {
+      const path = src.mainPath;
+      const data = probeMedia(path).then((info) => (info.hasAudio
+        ? extractWaveform(path, info.durationSec, launchers.assembly(new AbortController().signal))
+        : null));
+      waveform = { path, data };
+      data.catch((e: unknown) => {
+        console.warn('[edit] waveform failed:', e);
+        if (waveform?.data === data) waveform = null; // retried on the next open
+      });
+    }
+    return waveform.data;
+  }
+
   /** Writes the edited copy; behaves like finalizeSession (progress view, done event, error banner, killed on quit). */
   async function exportEdited(ranges: Range[]): Promise<void> {
     const src = lastDone;
@@ -515,6 +535,7 @@ app.whenReady().then(async () => {
     busy: () => starting || finalizing !== null || controller.state !== 'idle',
     editOpen,
     editExport: exportEdited,
+    editWaveform,
     captureShortcuts: (on) => {
       if (on) shortcuts.suspend();
       else shortcuts.resume(); // un refus éventuel est signalé à l'enregistrement des réglages

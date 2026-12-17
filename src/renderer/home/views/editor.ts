@@ -3,8 +3,9 @@ import {
   EditHistory, canExport, formatClock, initialEdit, keptDuration, keptRanges, moveCut, nextPlayableTime, pieceAt, pieces,
   setTrim, split, toggleRemove, type EditState, type Range,
 } from '../../../shared/edit-model';
-import type { EditOpenInfo } from '../../../shared/home-model';
+import type { EditOpenInfo, WaveformData } from '../../../shared/home-model';
 import { t } from '../../../shared/i18n';
+import { createTimeline } from './editor-timeline';
 
 export interface EditorCtx {
   info: EditOpenInfo;
@@ -12,6 +13,8 @@ export interface EditorCtx {
   exportRanges(ranges: Range[]): Promise<void>;
   /** Back to the "Video ready" screen. */
   back(): void;
+  /** Sound levels for the waveform (null: the video has no sound). */
+  loadWaveform(): Promise<WaveformData | null>;
 }
 
 export interface EditorHandle { destroy(): void }
@@ -53,6 +56,14 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
   /** One white handle per visible split point, reused between renders (a drag holds the pointer on its handle). */
   const cutHandles: HTMLElement[] = [];
   track.append(layer, handleStart, handleEnd, playhead);
+
+  // Waveform, ruler, overview and zoom around the timeline bar.
+  const timeline = createTimeline({ duration, track, state, now: () => clamp(video.currentTime) });
+  let alive = true;
+  ctx.loadWaveform().then(
+    (d) => { if (alive) timeline.setWaveform(d); },
+    (e: unknown) => { console.warn('[editor] waveform:', e); if (alive) timeline.setWaveform('error'); },
+  );
 
   // --- Controls -----------------------------------------------------------
   const playBtn = el('button', { type: 'button', class: 'secondary', 'aria-label': t('editor.play') }, '▶');
@@ -98,6 +109,7 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
     result.textContent = t('editor.result', { kept: formatClock(keptDuration(s)), total: formatClock(duration) });
     shownTime = -1;
     syncTime();
+    timeline.redraw();
   }
 
   /** Moves the playhead and the clock, and refreshes the buttons that depend on where it is (cheap: no timeline rebuild). */
@@ -108,6 +120,7 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
     placeAt(playhead, now);
     clock.textContent = `${formatClock(now)} / ${formatClock(duration)}`;
     syncControls();
+    timeline.syncTime(true);
   }
 
   /** Split / Delete depend on the playhead as well as on the edit, so they follow both. */
@@ -177,16 +190,17 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
 
   // --- Scrubbing and trim handles (pointer) -------------------------------
   let scrubbing = false;
-  track.addEventListener('pointerdown', (e) => {
+  const lanes = timeline.lanes;
+  lanes.addEventListener('pointerdown', (e) => {
     if ((e.target as HTMLElement).classList.contains('handle')) return;
     scrubbing = true;
-    track.setPointerCapture(e.pointerId);
+    lanes.setPointerCapture(e.pointerId);
     seek(timeAt(e));
   });
-  track.addEventListener('pointermove', (e) => { if (scrubbing) seek(timeAt(e)); });
+  lanes.addEventListener('pointermove', (e) => { if (scrubbing) seek(timeAt(e)); });
   const endScrub = (): void => { scrubbing = false; };
-  track.addEventListener('pointerup', endScrub);
-  track.addEventListener('pointercancel', endScrub);
+  lanes.addEventListener('pointerup', endScrub);
+  lanes.addEventListener('pointercancel', endScrub);
 
   /**
    * Makes a handle draggable (and movable with the arrow keys). `edit` gives the edit with the handle at time `at`,
@@ -258,6 +272,9 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
     if (key === ' ' && target?.tagName !== 'BUTTON') { e.preventDefault(); togglePlay(); }
     else if (key === 's') { e.preventDefault(); doSplit(); }
     else if (key === 'f') { e.preventDefault(); toggleFullscreen(); }
+    else if (key === '+' || key === '=') { e.preventDefault(); timeline.zoomIn(); }
+    else if (key === '-') { e.preventDefault(); timeline.zoomOut(); }
+    else if (key === '0') { e.preventDefault(); timeline.fit(); }
     else if (key === 'delete' || key === 'backspace') { e.preventDefault(); doToggle(); }
     else if (key === 'arrowleft' || key === 'arrowright') {
       e.preventDefault();
@@ -288,8 +305,9 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
     el('h1', {}, t('editor.title')),
     err,
     video,
-    el('div', { class: 'editor-row' }, playBtn, clock, el('span', { class: 'spacer' }), fsBtn),
-    track,
+    el('div', { class: 'editor-row' }, playBtn, clock, el('span', { class: 'spacer' }), timeline.zoomControls, fsBtn),
+    timeline.overview,
+    timeline.scroller,
     result,
     el('div', { class: 'editor-row wrap' }, splitBtn, deleteBtn, undoBtn, redoBtn),
     el('p', { class: 'muted small' }, t('editor.hint')),
@@ -300,6 +318,8 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
 
   return {
     destroy(): void {
+      alive = false;
+      timeline.destroy();
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey);
       if (document.fullscreenElement === section) void document.exitFullscreen().catch(() => undefined);
