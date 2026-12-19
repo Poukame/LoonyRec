@@ -95,6 +95,9 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .layer { left: 0; right: 0; overflow: hidden; border-radius: 5px; }
 .track .piece { background: var(--accent); border-left: 1px solid var(--bg); box-sizing: border-box; }
 .track .piece.current { background: var(--accent-hi); }
+/* A video added before or after the recording: another colour, so the joins are easy to see. */
+.track .piece.added { background: #3f8f86; }
+.track .piece.added.current:not(.removed) { background: #5bb5aa; }
 .track .piece.removed { background: repeating-linear-gradient(45deg, #3a3d48, #3a3d48 6px, #2b2d36 6px, #2b2d36 12px); }
 .track .shade { background: rgba(10, 10, 14, 0.72); }
 .playhead { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
@@ -116,7 +119,7 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .tl-scroll::-webkit-scrollbar-track { background: var(--panel); border-radius: 5px; }
 .tl-scroll::-webkit-scrollbar-thumb { background: #4a4d5a; border-radius: 5px; }
 .tl-inner { position: relative; padding: 0 8px 6px; min-width: 100%; }
-.ruler { position: relative; height: 18px; margin-bottom: 4px; overflow: hidden; }
+.ruler { position: relative; height: 18px; margin-bottom: 4px; overflow: hidden; cursor: pointer; touch-action: none; user-select: none; }
 .ruler canvas { position: absolute; top: 0; }
 .lanes { position: relative; cursor: pointer; touch-action: none; user-select: none; }
 .wave { position: relative; height: 64px; margin-top: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }

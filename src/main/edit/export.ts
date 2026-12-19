@@ -1,9 +1,10 @@
 import { access, rename, rm } from 'node:fs/promises';
-import type { Range } from '../../shared/edit-model';
-import type { CaptureEncoder } from '../../shared/types';
+import { RECORDING_CLIP, type ClipRange } from '../../shared/edit-model';
+import { evenRect } from '../../shared/geometry';
+import type { CaptureEncoder, Size } from '../../shared/types';
 import { runAssembly } from '../assembly/run';
 import { probeMedia, type MediaInfo } from '../system/ffprobe';
-import { buildEditArgs } from './args';
+import { buildEditArgs, type EditSource } from './args';
 
 export interface ExportDeps {
   probe(path: string): Promise<MediaInfo>;
@@ -52,47 +53,85 @@ export async function editedPaths(
   }
 }
 
+/** The recording, its webcam file, and the videos added in the editor (clip id → path). */
+export interface EditSourceFiles { mainPath: string; webcamPath: string | null; clips?: Record<string, string> }
+
+interface Job { part: string; ranges: ClipRange[]; totalSec: number; isWebcam: boolean }
+
+const seconds = (ranges: ClipRange[]): number => ranges.reduce((sum, r) => sum + (r.end - r.start), 0);
+
 /**
- * Writes the edited copy of a finished recording: the main video, then the webcam file with the same
- * ranges (progress weighted 0.7 / 0.3, 1.0 without webcam). ffmpeg writes `.part.mp4` files that are renamed
- * only once everything succeeded; on failure they are removed and the originals are left alone.
+ * Writes the edited copy of a finished recording: the main video (recording and added videos, in timeline
+ * order), then the webcam file cut on the recording's own ranges (progress weighted 0.7 / 0.3, 1.0 without
+ * webcam). ffmpeg writes `.part.mp4` files that are renamed only once everything succeeded; on failure they are
+ * removed and the originals are left alone.
  * A failing h264_vaapi encode is retried once in software, which then also serves the next file.
  */
 export async function exportEdit(
-  src: { mainPath: string; webcamPath: string | null },
-  ranges: Range[],
+  src: EditSourceFiles,
+  ranges: ClipRange[],
   encoder: CaptureEncoder,
   onProgress: (ratio: number) => void,
   deps: Partial<ExportDeps> = {},
 ): Promise<{ mainPath: string; webcamPath: string | null }> {
   if (ranges.length === 0) throw new Error('edit: nothing to export');
+  const pathOf = (id: string): string => {
+    const p = id === RECORDING_CLIP ? src.mainPath : src.clips?.[id];
+    if (!p) throw new Error(`edit: unknown clip ${id}`);
+    return p;
+  };
+  ranges.forEach((r) => pathOf(r.clipId));
   const d = { ...defaultDeps, ...deps };
-  const paths = await editedPaths(src.mainPath, src.webcamPath, d.exists);
+  const recRanges = ranges.filter((r) => r.clipId === RECORDING_CLIP);
+  const webcamPath = recRanges.length > 0 ? src.webcamPath : null;
+  const paths = await editedPaths(src.mainPath, webcamPath, d.exists);
   d.onParts?.(paths.webcamPart ? [paths.mainPart, paths.webcamPart] : [paths.mainPart]);
-  const totalSec = ranges.reduce((sum, r) => sum + (r.end - r.start), 0);
-  const jobs: Array<{ input: string; part: string }> = [{ input: src.mainPath, part: paths.mainPart }];
-  if (src.webcamPath && paths.webcamPart) jobs.push({ input: src.webcamPath, part: paths.webcamPart });
+  const jobs: Job[] = [{ part: paths.mainPart, ranges, totalSec: seconds(ranges), isWebcam: false }];
+  if (webcamPath && paths.webcamPart) jobs.push({ part: paths.webcamPart, ranges: recRanges, totalSec: seconds(recRanges), isWebcam: true });
   const wMain = jobs.length > 1 ? MAIN_WEIGHT_WITH_WEBCAM : 1;
   let software = false;
 
-  const encode = async (input: string, outPath: string, hasAudio: boolean, progress: (r: number) => void): Promise<void> => {
+  /** Inputs of a job: consecutive ranges of the same clip share one input. */
+  const sourcesOf = async (job: Job): Promise<{ sources: EditSource[]; size: Size | null }> => {
+    const sources: Array<EditSource & { width: number | null; height: number | null }> = [];
+    let last: string | null = null;
+    for (const r of job.ranges) {
+      if (r.clipId !== last) {
+        const path = job.isWebcam ? webcamPath! : pathOf(r.clipId);
+        const info = await d.probe(path);
+        sources.push({ path, hasAudio: info.hasAudio, ranges: [], width: info.width, height: info.height });
+        last = r.clipId;
+      }
+      sources[sources.length - 1].ranges.push({ start: r.start, end: r.end });
+    }
+    // The recording (or its webcam file) alone is kept as it is; anything else is fitted to the recording's size.
+    if (sources.length === 1 && (job.isWebcam || job.ranges[0].clipId === RECORDING_CLIP)) return { sources, size: null };
+    // Several videos: the output takes the recording's size (or the first video's when the recording is not kept).
+    const main = await d.probe(src.mainPath).catch(() => null);
+    const w = main?.width ?? sources[0].width ?? 1280;
+    const h = main?.height ?? sources[0].height ?? 720;
+    const even = evenRect({ x: 0, y: 0, w, h });
+    return { sources, size: { w: even.w, h: even.h } };
+  };
+
+  const encode = async (job: Job, progress: (r: number) => void): Promise<void> => {
+    const { sources, size } = await sourcesOf(job);
     const enc: CaptureEncoder = software ? 'libx264' : encoder;
     try {
-      await d.run(buildEditArgs({ input, ranges, hasAudio, encoder: enc, outPath }), totalSec, progress);
+      await d.run(buildEditArgs({ sources, size, encoder: enc, outPath: job.part }), job.totalSec, progress);
     } catch (e) {
       if (enc !== 'h264_vaapi' || d.aborted()) throw e;
       console.warn('[edit] h264_vaapi failed, retrying with libx264:', e);
       software = true;
-      await d.remove(outPath).catch(() => undefined);
-      await d.run(buildEditArgs({ input, ranges, hasAudio, encoder: 'libx264', outPath }), totalSec, progress);
+      await d.remove(job.part).catch(() => undefined);
+      await d.run(buildEditArgs({ sources, size, encoder: 'libx264', outPath: job.part }), job.totalSec, progress);
     }
   };
 
   try {
     for (const [i, job] of jobs.entries()) {
-      const hasAudio = (await d.probe(job.input)).hasAudio;
       const progress = i === 0 ? (r: number) => onProgress(r * wMain) : (r: number) => onProgress(wMain + r * (1 - wMain));
-      await encode(job.input, job.part, hasAudio, progress);
+      await encode(job, progress);
     }
     await d.rename(paths.mainPart, paths.main);
     if (paths.webcam && paths.webcamPart) await d.rename(paths.webcamPart, paths.webcam);

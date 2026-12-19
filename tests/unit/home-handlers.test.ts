@@ -17,7 +17,7 @@ function setup(over: Record<string, unknown> = {}) {
   let zones = [{ x: 1, y: 2, w: 3, h: 4 }];
   const deps = {
     settings: createSettingsService(join(dir, 'settings.json'), dir),
-    bubble: { setCamera: vi.fn(), setBackgroundBlur: vi.fn(), show: vi.fn(), hide: vi.fn() },
+    bubble: { setCamera: vi.fn(), setBackgroundBlur: vi.fn(), show: vi.fn(), hide: vi.fn(), setSuspended: vi.fn() },
     overlay: {
       selectRegion: vi.fn(async () => ({ x: 0, y: 0, w: 5, h: 5 })),
       editBlur: vi.fn(async (z: unknown[]) => { calls.push(`edit:${z.length}`); return [...z, { x: 9, y: 9, w: 9, h: 9 }] as never; }),
@@ -217,7 +217,7 @@ describe('home handlers : éditeur', () => {
   const info = { mediaUrl: 'loonyrec-media://last/video.mp4', durationSec: 10, hasWebcam: false };
   const editSetup = (busy = false) => {
     const editExport = vi.fn(async (_ranges: unknown) => undefined);
-    const { h } = setup({ busy: vi.fn(() => busy), editOpen: vi.fn(async () => info), editExport });
+    const { h } = setup({ busy: vi.fn(() => busy), editOpen: vi.fn(async () => info), editExport, editClipDurations: () => ({ rec: 10, a: 3 }) });
     return { h, editExport };
   };
 
@@ -227,20 +227,22 @@ describe('home handlers : éditeur', () => {
 
   test('editExport transmet les plages validées', async () => {
     const { h, editExport } = editSetup();
-    await h.editExport([{ start: 0, end: 2 }, { start: 5, end: 10 }]);
-    expect(editExport).toHaveBeenCalledWith([{ start: 0, end: 2 }, { start: 5, end: 10 }]);
+    const ranges = [{ clipId: 'rec', start: 0, end: 2 }, { clipId: 'rec', start: 5, end: 10 }, { clipId: 'a', start: 0, end: 3 }];
+    await h.editExport(ranges);
+    expect(editExport).toHaveBeenCalledWith(ranges);
   });
 
   test('editExport refuse des plages invalides sans rien exporter', async () => {
     const { h, editExport } = editSetup();
-    await expect(h.editExport([{ start: 0, end: 99 }])).rejects.toThrow('pas valides');
+    await expect(h.editExport([{ clipId: 'rec', start: 0, end: 99 }])).rejects.toThrow('pas valides');
+    await expect(h.editExport([{ clipId: 'other', start: 0, end: 1 }])).rejects.toThrow('pas valides');
     await expect(h.editExport('nope')).rejects.toThrow('pas valides');
     expect(editExport).not.toHaveBeenCalled();
   });
 
   test('editExport est refusé pendant un enregistrement ou un assemblage', async () => {
     const { h, editExport } = editSetup(true);
-    await expect(h.editExport([{ start: 0, end: 2 }])).rejects.toThrow('déjà en cours');
+    await expect(h.editExport([{ clipId: 'rec', start: 0, end: 2 }])).rejects.toThrow('déjà en cours');
     expect(editExport).not.toHaveBeenCalled();
   });
 });

@@ -61,3 +61,32 @@ export function barLevels(peaks: Uint8Array, peaksPerSec: number, t0: number, t1
   }
   return out;
 }
+
+/**
+ * One waveform for clips played one after the other: each clip's peaks are resampled to `peaksPerSec`
+ * (loudest peak of each slot) and laid end to end; a clip without sound (null) is flat. null when no clip has sound.
+ */
+export function joinWaveforms(
+  parts: Array<{ data: { peaksPerSec: number; peaks: Uint8Array } | null; duration: number }>, peaksPerSec: number,
+): { peaksPerSec: number; peaks: Uint8Array } | null {
+  if (!parts.some((p) => p.data) || !(peaksPerSec > 0)) return null;
+  const counts = parts.map((p) => Math.max(0, Math.round(p.duration * peaksPerSec)));
+  const peaks = new Uint8Array(counts.reduce((a, b) => a + b, 0));
+  let at = 0;
+  parts.forEach((p, k) => {
+    const n = counts[k];
+    if (p.data) {
+      const src = p.data.peaks;
+      const ratio = p.data.peaksPerSec / peaksPerSec;
+      for (let j = 0; j < n; j++) {
+        const from = Math.floor(j * ratio);
+        const to = Math.min(src.length, Math.max(from + 1, Math.ceil((j + 1) * ratio)));
+        let max = 0;
+        for (let i = from; i < to; i++) if (src[i] > max) max = src[i];
+        peaks[at + j] = max;
+      }
+    }
+    at += n;
+  });
+  return { peaksPerSec, peaks };
+}

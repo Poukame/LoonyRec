@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { anchoredScroll, barLevels, clampZoom, followScroll, formatTick, rulerStep } from '../../src/shared/timeline-zoom';
+import { anchoredScroll, barLevels, clampZoom, followScroll, formatTick, joinWaveforms, rulerStep } from '../../src/shared/timeline-zoom';
 
 describe('timeline zoom', () => {
   test('the zoom stays between ×1 and ×32', () => {
@@ -42,5 +42,23 @@ describe('timeline zoom', () => {
     expect(bars[2]).toBe(1);
     expect(bars[0]).toBeCloseTo(10 / 255, 5);
     expect(barLevels(peaks, 10, 5, 5, 4).every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe('joinWaveforms', () => {
+  const wf = (rate: number, values: number[]) => ({ peaksPerSec: rate, peaks: Uint8Array.from(values) });
+
+  test('lays clips end to end at the common rate, a silent clip flat', () => {
+    const r = joinWaveforms([
+      { data: wf(2, [10, 20, 30, 40]), duration: 2 },
+      { data: null, duration: 1 },
+      { data: wf(4, [1, 9, 2, 3, 7, 5, 0, 0]), duration: 2 },
+    ], 2);
+    expect(r?.peaksPerSec).toBe(2);
+    expect(Array.from(r!.peaks)).toEqual([10, 20, 30, 40, 0, 0, 9, 3, 7, 0]);
+  });
+
+  test('null when no clip has sound', () => {
+    expect(joinWaveforms([{ data: null, duration: 3 }], 10)).toBeNull();
   });
 });

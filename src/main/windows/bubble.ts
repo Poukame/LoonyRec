@@ -20,6 +20,8 @@ export interface BubbleWindow {
   setLook(look: BubbleLook): void;
   /** true : bulle invisible et traversée par la souris ; la caméra continue de filmer (fichier webcam complet). */
   setConcealed(on: boolean): void;
+  /** true : bulle masquée le temps de l'éditeur (la caméra reste choisie) ; false : elle revient si elle était affichée. */
+  setSuspended(on: boolean): void;
   /** Enregistrement en cours (compte à rebours compris, pause exclue) : la forme Détouré laisse alors passer les clics. */
   setRecording(active: boolean): void;
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
@@ -93,6 +95,8 @@ export interface BubblePresence {
   ready(deviceId: string): void;
   /** Caméra perdue (piste terminée, ouverture refusée, renderer perdu). */
   lost(): void;
+  /** Masque la bulle sans oublier qu'elle était demandée (éditeur ouvert) ; show() met aussi fin à la suspension. */
+  setSuspended(on: boolean): void;
   show(): void;
   hide(): void;
 }
@@ -106,8 +110,9 @@ export function createBubblePresence(view: { show(): void; hide(): void }): Bubb
   let live = false;
   let wanted = false;
   let visible = false;
+  let suspended = false;
   const sync = (force = false): void => {
-    const target = wanted && live && deviceId !== null;
+    const target = wanted && live && deviceId !== null && !suspended;
     if (target && (force || !visible)) {
       visible = true;
       view.show();
@@ -132,8 +137,13 @@ export function createBubblePresence(view: { show(): void; hide(): void }): Bubb
       live = false;
       sync();
     },
+    setSuspended(on) {
+      suspended = on;
+      sync();
+    },
     show() {
       wanted = true;
+      suspended = false;
       sync(true);
     },
     hide() {
@@ -295,6 +305,7 @@ export function createBubbleWindow(
   return {
     show: () => presence.show(),
     hide: () => presence.hide(),
+    setSuspended: (on) => presence.setSuspended(on),
     setCamera(id) {
       deviceId = id;
       presence.setCamera(id);

@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { editedPaths, exportEdit } from '../../src/main/edit/export';
 
 const taken = (...names: string[]) => async (p: string) => names.includes(p);
-const ranges = [{ start: 0, end: 2 }, { start: 5, end: 8 }]; // 5 s kept
+const ranges = [{ clipId: 'rec', start: 0, end: 2 }, { clipId: 'rec', start: 5, end: 8 }]; // 5 s kept
 
 describe('editedPaths', () => {
   test('first free name is _edited, with a temporary .part.mp4 for each file', async () => {
@@ -27,7 +27,7 @@ describe('editedPaths', () => {
   });
 });
 
-const info = (hasAudio: boolean) => ({ durationSec: 10, startSec: 0, hasVideo: true, hasAudio, width: 320, height: 240 });
+const info = (hasAudio: boolean, width = 320, height = 240) => ({ durationSec: 10, startSec: 0, hasVideo: true, hasAudio, width, height });
 
 function deps(over: Record<string, unknown> = {}) {
   const ops: string[] = [];
@@ -96,5 +96,34 @@ describe('exportEdit', () => {
     await expect(exportEdit({ mainPath: '/o/b.mp4', webcamPath: null }, [], 'libx264', () => undefined, d)).rejects.toThrow();
     expect(d.run).not.toHaveBeenCalled();
     expect(d.probe).not.toHaveBeenCalled();
+  });
+
+  test('an added video goes in the main file only, scaled to the recording size; the webcam keeps the recording parts', async () => {
+    const d = deps({ probe: vi.fn(async (p: string) => (p === '/x/intro.mov' ? info(false, 1920, 1080) : info(!p.includes('webcam'), 1281, 721))) });
+    const src = { mainPath: '/o/b.mp4', webcamPath: '/o/b_webcam.mp4', clips: { a: '/x/intro.mov' } };
+    const r = await exportEdit(src, [{ clipId: 'a', start: 0, end: 3 }, ...ranges], 'libx264', () => undefined, d);
+    expect(r.webcamPath).toBe('/o/b_webcam_edited.mp4');
+    const [mainCall, camCall] = d.run.mock.calls;
+    expect(mainCall[1]).toBe(8);
+    const main = mainCall[0].join(' ');
+    expect(main).toContain('-i /x/intro.mov -i /o/b.mp4');
+    expect(main).toContain('pad=1280:720');
+    expect(camCall[1]).toBe(5);
+    expect(camCall[0].join(' ')).not.toContain('intro');
+  });
+
+  test('no webcam output when the recording itself was removed', async () => {
+    const d = deps();
+    const src = { mainPath: '/o/b.mp4', webcamPath: '/o/b_webcam.mp4', clips: { a: '/x/intro.mov' } };
+    const r = await exportEdit(src, [{ clipId: 'a', start: 0, end: 3 }], 'libx264', () => undefined, d);
+    expect(r.webcamPath).toBeNull();
+    expect(d.run).toHaveBeenCalledTimes(1);
+    expect(d.run.mock.calls[0][0].join(' ')).toContain('pad=320:240'); // still the recording's size
+  });
+
+  test('refuses a range of an unknown clip', async () => {
+    const d = deps();
+    await expect(exportEdit({ mainPath: '/o/b.mp4', webcamPath: null }, [{ clipId: 'zz', start: 0, end: 1 }], 'libx264', () => undefined, d)).rejects.toThrow();
+    expect(d.run).not.toHaveBeenCalled();
   });
 });

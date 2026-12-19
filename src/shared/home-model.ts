@@ -1,4 +1,4 @@
-import { MIN_PIECE, type Range } from './edit-model';
+import { MIN_PIECE, type ClipRange, type Range } from './edit-model';
 import { bcp47, t, type MessageKey } from './i18n';
 import type { CaptureMode, DisplayInfo, Rect, Settings, Shortcuts } from './types';
 
@@ -149,6 +149,9 @@ export function fileName(p: string): string {
 /** What the editor needs to show the video that was just recorded. */
 export interface EditOpenInfo { mediaUrl: string; durationSec: number; hasWebcam: boolean }
 
+/** A video added in the editor (its path stays in the main process; the renderer only knows its id). */
+export interface AddedClipInfo { id: string; name: string; durationSec: number; hasAudio: boolean; mediaUrl: string }
+
 /** Sound level of the video for the editor's waveform: one byte (0 = silence, 255 = full scale) per 1/peaksPerSec s. */
 export interface WaveformData { peaksPerSec: number; peaks: Uint8Array }
 
@@ -167,4 +170,23 @@ export function validateRanges(raw: unknown, duration: number): Range[] {
     prevEnd = end;
     return { start, end: Math.min(end, duration) };
   });
+}
+
+/**
+ * Ranges to keep over several clips, sent by the editor: each clip known (`durations`: clip id → length),
+ * the ranges of one clip in a single run and valid for that clip (see validateRanges). Anything else throws.
+ */
+export function validateClipRanges(raw: unknown, durations: Record<string, number>): ClipRange[] {
+  const invalid = (): Error => new Error(t('error.invalidRanges'));
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 1000) throw invalid();
+  const runs: Array<{ clipId: string; ranges: unknown[] }> = [];
+  for (const r of raw as unknown[]) {
+    const clipId = typeof r === 'object' && r !== null ? (r as Record<string, unknown>)['clipId'] : undefined;
+    if (typeof clipId !== 'string' || !Object.hasOwn(durations, clipId)) throw invalid();
+    const last = runs[runs.length - 1];
+    if (last?.clipId === clipId) last.ranges.push(r);
+    else if (runs.some((x) => x.clipId === clipId)) throw invalid();
+    else runs.push({ clipId, ranges: [r] });
+  }
+  return runs.flatMap((run) => validateRanges(run.ranges, durations[run.clipId]).map((r) => ({ clipId: run.clipId, ...r })));
 }

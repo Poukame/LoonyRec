@@ -59,15 +59,16 @@ Can be changed in Settings. A shortcut must include Ctrl, Alt or Super (Shift al
 
 ## Editing after recording
 
-On the "Video ready" screen, **Edit** opens a simple editor for the video you just recorded (only that one: it is not available for older files).
+On the "Video ready" screen, **Edit** opens a simple editor for the video you just recorded (only that one: it is not available for older files). The camera bubble is hidden while the editor is open and comes back when you leave it.
 
 - **Split here** (`S`) cuts the video at the playhead. Click a part (or move the playhead into it) and press **Delete** to remove it, **Restore** to bring it back. The two handles at the ends of the timeline trim the start and the end.
 - **Space** plays or pauses (removed parts are skipped, as in the final video), the arrow keys move the playhead by 0.1 s (1 s with Shift), `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo.
 - Under the timeline, the **waveform** shows the sound level: silences are flat, a hand clap is a tall thin spike, so you can see where to cut. It is read from the video's audio with ffmpeg when the editor opens (a few seconds for a long video).
-- **Zoom** (the − / + buttons, the slider, `+` / `-`, or `Ctrl` + wheel on the timeline) enlarges the timeline and the waveform together, up to ×32, with a time ruler above them; `0` or **Show all** goes back to the whole video. While zoomed, the wheel scrolls sideways, the thin strip above shows which part of the video is displayed (press it to jump elsewhere), and the view follows the playhead during playback.
-- **Export** writes a new file next to the original, `..._edited.mp4` (then `_edited-2`, `_edited-3`…, never overwriting anything). The original is left untouched. If a separate webcam file exists, it is cut the same way (`..._webcam_edited.mp4`).
+- **Zoom** (the − / + buttons, the slider, `+` / `-`, or `Ctrl` + wheel on the timeline) enlarges the timeline and the waveform together, up to ×32, with a time ruler above them; `0` or **Show all** goes back to the whole video. While zoomed, the wheel scrolls sideways, the thin strip above shows which part of the video is displayed (press it, or the time ruler, to move the playhead there), and the view follows the playhead during playback.
+- **+ Video at the start** / **+ Video at the end** adds another video file (mp4, mov, m4v, webm or mkv) to the timeline, before or after the recording: an intro, an outro, a template. Several can be added. Its parts are shown in another colour and can be split, deleted and trimmed like the recording; **Remove this video** (shown when the playhead is in it) takes it out again, and `Ctrl+Z` brings it back. Playback goes from one video to the next. In the export, an added video is scaled to the size of the recording without distortion (black bars when the shapes differ), at 30 fps; a video without sound gets silence. The preview plays what Chromium can read (H.264, VP8/VP9, AV1): a file it cannot play still exports, as long as ffmpeg reads it.
+- **Export** writes a new file next to the original, `..._edited.mp4` (then `_edited-2`, `_edited-3`…, never overwriting anything). The original is left untouched. If a separate webcam file exists, it is cut the same way (`..._webcam_edited.mp4`); added videos are not in it, and it is not written when every part of the recording was removed.
 - Cuts are exact to the frame: the export re-encodes the video (same encoder as the assembly, with the same fallback to software encoding), so it takes a bit of time.
-- Out of scope: titles, transitions, music, zooming into the picture, reordering parts, automatic detection of silences or claps.
+- Out of scope: titles, transitions, music, zooming into the picture, reordering parts (an added video goes at the very start or the very end), automatic detection of silences or claps.
 
 ## Blur
 

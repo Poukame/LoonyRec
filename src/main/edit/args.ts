@@ -1,36 +1,57 @@
 import { ffmpegHead, ffmpegTail, num } from '../assembly/args';
 import type { Range } from '../../shared/edit-model';
-import type { CaptureEncoder } from '../../shared/types';
+import type { CaptureEncoder, Size } from '../../shared/types';
+
+/** One input file and the ranges to keep from it, in order. */
+export interface EditSource { path: string; hasAudio: boolean; ranges: Range[] }
 
 export interface EditInput {
-  input: string;
-  /** Ranges to keep, in order (seconds, within the input). */
-  ranges: Range[];
-  hasAudio: boolean;
+  /** Inputs in timeline order. */
+  sources: EditSource[];
+  /**
+   * Output size when videos of different sources are joined: each piece is scaled to fit inside it without
+   * distortion (black bars), at 30 fps, with 48 kHz stereo sound (silence for a source without sound).
+   * null: a single source, kept as it is.
+   */
+  size: Size | null;
   encoder: CaptureEncoder;
   outPath: string;
 }
 
+const fitTo = ({ w, h }: Size): string =>
+  `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p`;
+const AUDIO_FORMAT = 'aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo';
+
 /**
- * ffmpeg arguments that keep only `ranges` of `input`: each range is trimmed (frame accurate, re-encoded),
- * reset to start at 0, and the pieces are concatenated. Audio is cut on the same ranges so it stays in sync.
+ * ffmpeg arguments that keep only the given ranges of the sources: each range is trimmed (frame accurate,
+ * re-encoded), reset to start at 0, and all pieces are concatenated in order. Audio is cut on the same ranges
+ * so it stays in sync.
  */
 export function buildEditArgs(i: EditInput): string[] {
-  if (i.ranges.length === 0) throw new Error('edit: no range to keep');
+  const total = i.sources.reduce((n, s) => n + s.ranges.length, 0);
+  if (total === 0) throw new Error('edit: no range to keep');
   const vaapi = i.encoder === 'h264_vaapi';
-  const args = [...ffmpegHead(vaapi), '-i', i.input];
+  const args = ffmpegHead(vaapi);
+  i.sources.forEach((s) => args.push('-i', s.path));
+  const withAudio = i.sources.some((s) => s.hasAudio);
   const graph: string[] = [];
   const concatIn: string[] = [];
-  i.ranges.forEach((r, n) => {
-    const span = `start=${num(r.start)}:end=${num(r.end)}`;
-    graph.push(`[0:v]trim=${span},setpts=PTS-STARTPTS[v${n}]`);
-    concatIn.push(`[v${n}]`);
-    if (i.hasAudio) {
-      graph.push(`[0:a]atrim=${span},asetpts=PTS-STARTPTS[a${n}]`);
-      concatIn.push(`[a${n}]`);
+  let n = 0;
+  i.sources.forEach((src, k) => {
+    for (const r of src.ranges) {
+      const span = `start=${num(r.start)}:end=${num(r.end)}`;
+      graph.push(`[${k}:v]trim=${span},setpts=PTS-STARTPTS${i.size ? `,${fitTo(i.size)}` : ''}[v${n}]`);
+      concatIn.push(`[v${n}]`);
+      if (withAudio) {
+        graph.push(src.hasAudio
+          ? `[${k}:a]atrim=${span},asetpts=PTS-STARTPTS${i.size ? `,${AUDIO_FORMAT}` : ''}[a${n}]`
+          : `anullsrc=r=48000:cl=stereo,atrim=duration=${num(r.end - r.start)},asetpts=PTS-STARTPTS[a${n}]`);
+        concatIn.push(`[a${n}]`);
+      }
+      n++;
     }
   });
-  graph.push(`${concatIn.join('')}concat=n=${i.ranges.length}:v=1:a=${i.hasAudio ? 1 : 0}[vc]${i.hasAudio ? '[ac]' : ''}`);
-  args.push(...ffmpegTail(graph, { vaapi, withAudio: i.hasAudio, outPath: i.outPath }));
+  graph.push(`${concatIn.join('')}concat=n=${n}:v=1:a=${withAudio ? 1 : 0}[vc]${withAudio ? '[ac]' : ''}`);
+  args.push(...ffmpegTail(graph, { vaapi, withAudio, outPath: i.outPath }));
   return args;
 }

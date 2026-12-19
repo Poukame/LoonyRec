@@ -147,7 +147,7 @@ const en = {
   'editor.hint': 'Space: play · S: split · Delete: remove or restore the part under the playhead · F: full screen · arrows: move · + / − or Ctrl + wheel: zoom · 0: show all · drag the white handles to adjust a cut',
   'editor.fullscreen': 'Full screen',
   'editor.cutHandle': 'Move the cut',
-  'editor.webcamNote': 'The separate webcam file is cut the same way.',
+  'editor.webcamNote': 'The separate webcam file is cut the same way (added videos are not in it).',
   'editor.loadError': 'The video could not be loaded.',
   'editor.zoom': 'Zoom',
   'editor.zoomIn': 'Zoom in',
@@ -159,6 +159,12 @@ const en = {
   'editor.waveLoading': 'Reading the sound…',
   'editor.waveSilent': 'This video has no sound',
   'editor.waveError': 'The waveform could not be read.',
+  'editor.addStart': '+ Video at the start',
+  'editor.addEnd': '+ Video at the end',
+  'editor.removeClip': 'Remove this video',
+  'editor.addClipTitle': 'Add a video',
+  'editor.videoFiles': 'Videos',
+  'editor.addedClip': 'Added video: {name}',
 
   'bar.pause': 'Pause',
   'bar.resume': 'Resume',
@@ -199,6 +205,7 @@ const en = {
   'error.invalidRanges': 'The selected parts of the video are not valid.',
   'error.noEditVideo': 'There is no video to edit.',
   'error.edit': 'The edited video could not be exported: {detail}. The original is untouched.',
+  'error.clipUnreadable': '“{name}” cannot be used: it is not a readable video.',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -340,7 +347,7 @@ const fr: Catalog = {
   'editor.hint': 'Espace : lecture · S : couper · Suppr : retirer ou restaurer la partie sous le curseur · F : plein écran · flèches : déplacer · + / − ou Ctrl + molette : zoom · 0 : tout voir · glissez les poignées blanches pour ajuster une coupe',
   'editor.fullscreen': 'Plein écran',
   'editor.cutHandle': 'Déplacer la coupe',
-  'editor.webcamNote': 'Le fichier webcam séparé est coupé de la même façon.',
+  'editor.webcamNote': 'Le fichier webcam séparé est coupé de la même façon (les vidéos ajoutées n’y sont pas).',
   'editor.loadError': 'La vidéo n\'a pas pu être chargée.',
   'editor.zoom': 'Zoom',
   'editor.zoomIn': 'Zoomer',
@@ -352,6 +359,12 @@ const fr: Catalog = {
   'editor.waveLoading': 'Lecture du son…',
   'editor.waveSilent': 'Cette vidéo n’a pas de son',
   'editor.waveError': 'La forme d’onde n’a pas pu être lue.',
+  'editor.addStart': '+ Vidéo au début',
+  'editor.addEnd': '+ Vidéo à la fin',
+  'editor.removeClip': 'Retirer cette vidéo',
+  'editor.addClipTitle': 'Ajouter une vidéo',
+  'editor.videoFiles': 'Vidéos',
+  'editor.addedClip': 'Vidéo ajoutée : {name}',
 
   'bar.pause': 'Pause',
   'bar.resume': 'Reprendre',
@@ -392,6 +405,7 @@ const fr: Catalog = {
   'error.invalidRanges': 'Les parties choisies de la vidéo ne sont pas valides.',
   'error.noEditVideo': 'Aucune vidéo à modifier.',
   'error.edit': 'La vidéo modifiée n\'a pas pu être exportée : {detail}. L\'original est intact.',
+  'error.clipUnreadable': '« {name} » ne peut pas être utilisée : ce n’est pas une vidéo lisible.',
 };
 
 const es: Catalog = {
@@ -530,7 +544,7 @@ const es: Catalog = {
   'editor.hint': 'Espacio: reproducir · S: dividir · Supr: quitar o restaurar la parte bajo el cursor · F: pantalla completa · flechas: mover · + / − o Ctrl + rueda: zoom · 0: ver todo · arrastra los tiradores blancos para ajustar un corte',
   'editor.fullscreen': 'Pantalla completa',
   'editor.cutHandle': 'Mover el corte',
-  'editor.webcamNote': 'El archivo de webcam separado se corta igual.',
+  'editor.webcamNote': 'El archivo de webcam separado se corta igual (los vídeos añadidos no están en él).',
   'editor.loadError': 'No se pudo cargar el vídeo.',
   'editor.zoom': 'Zoom',
   'editor.zoomIn': 'Acercar',
@@ -542,6 +556,12 @@ const es: Catalog = {
   'editor.waveLoading': 'Leyendo el sonido…',
   'editor.waveSilent': 'Este vídeo no tiene sonido',
   'editor.waveError': 'No se pudo leer la forma de onda.',
+  'editor.addStart': '+ Vídeo al principio',
+  'editor.addEnd': '+ Vídeo al final',
+  'editor.removeClip': 'Quitar este vídeo',
+  'editor.addClipTitle': 'Añadir un vídeo',
+  'editor.videoFiles': 'Vídeos',
+  'editor.addedClip': 'Vídeo añadido: {name}',
 
   'bar.pause': 'Pausa',
   'bar.resume': 'Reanudar',
@@ -582,6 +602,7 @@ const es: Catalog = {
   'error.invalidRanges': 'Las partes elegidas del vídeo no son válidas.',
   'error.noEditVideo': 'No hay ningún vídeo que editar.',
   'error.edit': 'No se pudo exportar el vídeo editado: {detail}. El original no se ha modificado.',
+  'error.clipUnreadable': 'No se puede usar «{name}»: no es un vídeo legible.',
 };
 
 export const CATALOGS: Record<Locale, Catalog> = { en_US: en, fr_FR: fr, es_ES: es };

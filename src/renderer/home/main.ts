@@ -76,7 +76,8 @@ function showEditor(r: DoneResult): void {
     const handle = mountEditor(root, {
       info,
       back: () => showDone(r),
-      loadWaveform: () => api.editWaveform(),
+      loadWaveform: (clipId) => api.editWaveform(clipId),
+      addClip: () => api.editAddClip(),
       exportRanges: (ranges) => {
         exportingEdit = true;
         return api.editExport(ranges).catch((e: unknown) => { exportingEdit = false; throw e; });

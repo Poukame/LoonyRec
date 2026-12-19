@@ -5,8 +5,8 @@ import { IPC } from '../../shared/ipc';
 import { BLUR_QUALITY_DEFAULT, clampBlurStrength, isBlurQuality } from '../../shared/blur';
 import { parseBubbleLook } from '../../shared/bubble-look';
 import { t } from '../../shared/i18n';
-import type { Range } from '../../shared/edit-model';
-import { shortcutTaken, validateRanges, type EditOpenInfo, type SaveResult, type WaveformData, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
+import type { ClipRange } from '../../shared/edit-model';
+import { shortcutTaken, validateClipRanges, type AddedClipInfo, type EditOpenInfo, type SaveResult, type WaveformData, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
 import { alreadyBusy } from '../recording/start-request';
@@ -30,7 +30,7 @@ export interface HomeSystem {
 
 export interface HomeDeps {
   settings: SettingsService;
-  bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'setBlurStrength' | 'setBlurQuality' | 'setLook' | 'show' | 'hide'>;
+  bubble: Pick<BubbleWindow, 'setCamera' | 'setBackgroundBlur' | 'setBlurStrength' | 'setBlurQuality' | 'setLook' | 'show' | 'hide' | 'setSuspended'>;
   overlay: Pick<OverlayWindow, 'selectRegion' | 'editBlur' | 'showFrames'>;
   store: Pick<SessionStore, 'listUnfinished' | 'remove'>;
   /** Zones Blur courantes (propriété du contrôleur, Task 12) : elles persistent d'un enregistrement à l'autre. */
@@ -45,10 +45,14 @@ export interface HomeDeps {
   busy(): boolean;
   /** The video just recorded, ready for the editor (rejects when there is none). */
   editOpen(): Promise<EditOpenInfo>;
-  /** Exports the ranges to keep of that video; reports progress and the result through the home events. */
-  editExport(ranges: Range[]): Promise<void>;
-  /** Sound levels of that video for the waveform (null: it has no sound). */
-  editWaveform(): Promise<WaveformData | null>;
+  /** Exports the ranges to keep of the timeline's clips; reports progress and the result through the home events. */
+  editExport(ranges: ClipRange[]): Promise<void>;
+  /** Sound levels of a clip for the waveform (null: it has no sound). */
+  editWaveform(clipId: string): Promise<WaveformData | null>;
+  /** Asks for a video file to add to the timeline (null: cancelled). */
+  editAddClip(): Promise<AddedClipInfo | null>;
+  /** Length of every clip the editor may export (the recording and the added videos), by id. */
+  editClipDurations(): Record<string, number>;
   /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
   captureShortcuts(on: boolean): void;
   /** Icône de la fenêtre (barre des tâches). */
@@ -123,11 +127,11 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
     editOpen: (): Promise<EditOpenInfo> => deps.editOpen(),
-    editWaveform: (): Promise<WaveformData | null> => deps.editWaveform(),
+    editWaveform: (clipId: unknown): Promise<WaveformData | null> => deps.editWaveform(String(clipId)),
+    editAddClip: (): Promise<AddedClipInfo | null> => deps.editAddClip(),
     async editExport(raw: unknown): Promise<void> {
       if (deps.busy()) throw new Error(alreadyBusy());
-      const info = await deps.editOpen();
-      await deps.editExport(validateRanges(raw, info.durationSec));
+      await deps.editExport(validateClipRanges(raw, deps.editClipDurations()));
     },
     captureShortcuts: (on: boolean): void => deps.captureShortcuts(on === true),
   };
@@ -240,12 +244,15 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeOpenFolder, (_e, p: string) => h.openFolder(p));
   ipc.handle(IPC.homeEditOpen, () => h.editOpen());
   ipc.handle(IPC.homeEditExport, (_e, ranges: unknown) => h.editExport(ranges));
-  ipc.handle(IPC.homeEditWaveform, () => h.editWaveform());
+  ipc.handle(IPC.homeEditWaveform, (_e, clipId: unknown) => h.editWaveform(clipId));
+  ipc.handle(IPC.homeEditAddClip, () => h.editAddClip());
   ipc.handle(IPC.homeCaptureShortcuts, (_e, on: boolean) => h.captureShortcuts(on));
   // The editor grows the window for its preview and gives the old size back on leaving
   // (a window the user maximized or put in full screen is left alone).
   let sizeBeforeEditor: Rectangle | null = null;
   ipc.handle(IPC.homeEditLayout, (_e, on: unknown) => {
+    // The camera bubble would cover the preview: hidden while the editor is open, back as it was afterwards.
+    deps.bubble.setSuspended(on === true);
     if (win.isDestroyed()) return;
     if (on === true) {
       if (sizeBeforeEditor || win.isMaximized() || win.isFullScreen()) return;
@@ -264,7 +271,10 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
     }
   });
   // Page rechargée ou fenêtre quittée pendant une saisie : les raccourcis ne restent jamais suspendus.
-  win.webContents.on('did-finish-load', () => deps.captureShortcuts(false));
+  win.webContents.on('did-finish-load', () => {
+    deps.captureShortcuts(false);
+    deps.bubble.setSuspended(false); // a reloaded page starts outside the editor
+  });
   win.on('blur', () => deps.captureShortcuts(false));
 
   if (process.env['ELECTRON_RENDERER_URL']) {

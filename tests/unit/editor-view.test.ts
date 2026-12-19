@@ -10,6 +10,7 @@ const UNDO = 'Annuler';
 
 let root: HTMLElement;
 let handle: EditorHandle;
+let exportRanges: ReturnType<typeof vi.fn>;
 let video: HTMLVideoElement;
 let time = 0;
 let waveform: { resolve(d: { peaksPerSec: number; peaks: Uint8Array } | null): void; reject(e: Error): void };
@@ -38,9 +39,10 @@ beforeEach(async () => {
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 44, width: 1000, height: 44, x: 0, y: 0, toJSON: () => ({}) });
   handle = mountEditor(root, {
     info: { mediaUrl: 'x://video.mp4', durationSec: 12, hasWebcam: false },
-    exportRanges: vi.fn(async () => undefined),
+    exportRanges: (exportRanges = vi.fn(async () => undefined)),
     back: vi.fn(),
     loadWaveform: () => new Promise((resolve, reject) => { waveform = { resolve, reject }; }),
+    addClip: vi.fn(async () => ({ id: 'c1', name: 'outro.mp4', durationSec: 6, hasAudio: false, mediaUrl: 'x://clip/c1' })),
   });
   video = root.querySelector('video') as HTMLVideoElement;
   Object.defineProperty(video, 'currentTime', { configurable: true, get: () => time, set: (x: number) => { time = x; } });
@@ -168,10 +170,42 @@ describe('editor view', () => {
     expect(waveMessage().textContent).toBe('La forme d’onde n’a pas pu être lue.');
   });
 
+  test('pressing on the time ruler above the bar moves the playhead too', async () => {
+    const ruler = root.querySelector('.ruler') as HTMLElement;
+    ruler.dispatchEvent(new PointerEvent('pointerdown', { clientX: 250, bubbles: true, pointerId: 1 }));
+    expect(time).toBeCloseTo(3, 5);
+    ruler.dispatchEvent(new PointerEvent('pointermove', { clientX: 750, bubbles: true, pointerId: 1 }));
+    expect(time).toBeCloseTo(9, 5);
+  });
+
+  test('pressing on the overview strip moves the playhead', async () => {
+    const ov = root.querySelector('.overview') as HTMLElement;
+    ov.dispatchEvent(new PointerEvent('pointerdown', { clientX: 500, bubbles: true, pointerId: 1 }));
+    expect(time).toBeCloseTo(6, 5);
+  });
+
   test('pressing on the waveform moves the playhead, like the timeline bar', async () => {
     const wave = root.querySelector('.wave') as HTMLElement;
     wave.dispatchEvent(new PointerEvent('pointerdown', { clientX: 500, bubbles: true, pointerId: 1 }));
     expect(time).toBeCloseTo(6, 5);
   });
-});
 
+  test('a video added at the end is a new part of the timeline, exported after the recording, and can be taken out', async () => {
+    btn('+ Vidéo à la fin').click();
+    await frame();
+    expect(pieceCount()).toBe(2);
+    const added = root.querySelector('.piece.added') as HTMLElement;
+    expect(added.title).toBe('Vidéo ajoutée : outro.mp4');
+    expect(Number.parseFloat(added.style.left)).toBeCloseTo((12 / 18) * 100, 1);
+    expect(video.getAttribute('src')).toBe('x://clip/c1'); // the preview shows the added video
+    const remove = btn('Retirer cette vidéo');
+    expect(remove.hidden).toBe(false);
+    btn('Exporter').click();
+    expect(exportRanges).toHaveBeenCalledWith([{ clipId: 'rec', start: 0, end: 12 }, { clipId: 'c1', start: 0, end: 6 }]);
+    remove.click();
+    await frame();
+    expect(pieceCount()).toBe(1);
+    btn(UNDO).click();
+    expect(pieceCount()).toBe(2);
+  });
+});

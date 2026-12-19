@@ -69,4 +69,35 @@ describe('bubble presence', () => {
     p.ready('cam');
     expect(log.at(-1)).toBe('hide');
   });
+
+  test('suspended (editor open): hidden, then shown again as it was, without forgetting the camera', () => {
+    const { p, log } = setup();
+    p.setCamera('cam');
+    p.ready('cam');
+    p.show();
+    p.setSuspended(true);
+    expect(log.at(-1)).toBe('hide');
+    p.ready('cam');
+    expect(log.at(-1)).toBe('hide'); // stays hidden while suspended
+    p.setSuspended(false);
+    expect(log.at(-1)).toBe('show');
+  });
+
+  test('ending a suspension does not show a bubble that was not wanted', () => {
+    const { p, log } = setup();
+    p.setCamera('cam');
+    p.ready('cam');
+    p.setSuspended(true);
+    p.setSuspended(false);
+    expect(log).not.toContain('show');
+  });
+
+  test('an explicit show() (a recording starts) ends the suspension', () => {
+    const { p, log } = setup();
+    p.setCamera('cam');
+    p.ready('cam');
+    p.setSuspended(true);
+    p.show();
+    expect(log.at(-1)).toBe('show');
+  });
 });

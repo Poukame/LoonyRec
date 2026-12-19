@@ -2,9 +2,9 @@ import { rmSync } from 'node:fs';
 import { migrateLegacyUserData } from './migrate';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
-import type { Range } from '../shared/edit-model';
-import { fileName, refusedShortcutsMessage, type EditOpenInfo, type WaveformData } from '../shared/home-model';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
+import { RECORDING_CLIP, type ClipRange } from '../shared/edit-model';
+import { fileName, refusedShortcutsMessage, type AddedClipInfo, type EditOpenInfo, type WaveformData } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
@@ -231,6 +231,8 @@ app.whenReady().then(async () => {
 
   const onDone = (r: { mainPath: string; webcamPath: string | null }): void => {
     lastDone = r;
+    addedClips.clear();
+    recordingDuration = null;
     home.events.done(r);
     showHome();
     notify(t('done.title'), fileName(r.mainPath));
@@ -428,39 +430,81 @@ app.whenReady().then(async () => {
     }
   }
 
-  // --- Editor: preview and export of the video just recorded -----------------
-  protocol.handle(MEDIA_SCHEME, (req) => lastDone
-    ? serveVideo(lastDone.mainPath, req.headers.get('range'))
-    : new Response('not found', { status: 404 }));
+  // --- Editor: preview and export of the video just recorded ------------------
+  /** Videos added in the editor (id → file), chosen through the file dialog only; forgotten with the next video. */
+  const addedClips = new Map<string, { path: string; durationSec: number }>();
+  let clipSeq = 0;
+  /** Length of the recording open in the editor (known once editOpen probed it). */
+  let recordingDuration: number | null = null;
+
+  /** File behind a clip id (the recording or an added video), null when unknown. */
+  const clipPath = (id: string): string | null =>
+    id === RECORDING_CLIP ? lastDone?.mainPath ?? null : addedClips.get(id)?.path ?? null;
+
+  // `loonyrec-media://last/…` is the recording, `loonyrec-media://clip/<id>` an added video; nothing else is served.
+  protocol.handle(MEDIA_SCHEME, (req) => {
+    const url = new URL(req.url);
+    const path = url.hostname === 'last' ? clipPath(RECORDING_CLIP)
+      : url.hostname === 'clip' ? addedClips.get(decodeURIComponent(url.pathname.slice(1)))?.path ?? null
+      : null;
+    return path ? serveVideo(path, req.headers.get('range')) : new Response('not found', { status: 404 });
+  });
 
   async function editOpen(): Promise<EditOpenInfo> {
     const src = lastDone;
     if (!src) throw new Error(t('error.noEditVideo'));
     const info = await probeMedia(src.mainPath).catch(() => { throw new Error(t('error.noEditVideo')); });
+    if (lastDone === src) recordingDuration = info.durationSec;
     return { mediaUrl: `${MEDIA_SCHEME}://last/video.mp4?v=${Date.now()}`, durationSec: info.durationSec, hasWebcam: src.webcamPath !== null };
   }
 
-  /** Waveform of the last video, computed once per file (the editor may be reopened). */
-  let waveform: { path: string; data: Promise<WaveformData | null> } | null = null;
-  function editWaveform(): Promise<WaveformData | null> {
-    const src = lastDone;
-    if (!src) return Promise.reject(new Error(t('error.noEditVideo')));
-    if (waveform?.path !== src.mainPath) {
-      const path = src.mainPath;
-      const data = probeMedia(path).then((info) => (info.hasAudio
+  /** Asks for a video to add to the timeline; refuses a file without a picture or a length. */
+  async function editAddClip(): Promise<AddedClipInfo | null> {
+    if (!lastDone) throw new Error(t('error.noEditVideo'));
+    const r = await dialog.showOpenDialog(home.window, {
+      title: t('editor.addClipTitle'),
+      properties: ['openFile'],
+      filters: [{ name: t('editor.videoFiles'), extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv'] }],
+    });
+    const path = r.canceled ? undefined : r.filePaths[0];
+    if (!path) return null;
+    const name = fileName(path);
+    const info = await probeMedia(path).catch(() => null);
+    if (!info || !info.hasVideo || !(info.durationSec > 0)) throw new Error(t('error.clipUnreadable', { name }));
+    const id = `c${++clipSeq}`;
+    addedClips.set(id, { path, durationSec: info.durationSec });
+    return { id, name, durationSec: info.durationSec, hasAudio: info.hasAudio, mediaUrl: `${MEDIA_SCHEME}://clip/${id}` };
+  }
+
+  function editClipDurations(): Record<string, number> {
+    const out: Record<string, number> = {};
+    if (lastDone && recordingDuration !== null) out[RECORDING_CLIP] = recordingDuration;
+    for (const [id, c] of addedClips) out[id] = c.durationSec;
+    return out;
+  }
+
+  /** Waveform of a clip, computed once per file (the editor may be reopened). */
+  const waveforms = new Map<string, Promise<WaveformData | null>>();
+  function editWaveform(clipId: string): Promise<WaveformData | null> {
+    const path = clipPath(clipId);
+    if (!path) return Promise.reject(new Error(t('error.noEditVideo')));
+    let data = waveforms.get(path);
+    if (!data) {
+      const d = probeMedia(path).then((info) => (info.hasAudio
         ? extractWaveform(path, info.durationSec, launchers.assembly(new AbortController().signal))
         : null));
-      waveform = { path, data };
-      data.catch((e: unknown) => {
+      waveforms.set(path, d);
+      d.catch((e: unknown) => {
         console.warn('[edit] waveform failed:', e);
-        if (waveform?.data === data) waveform = null; // retried on the next open
+        if (waveforms.get(path) === d) waveforms.delete(path); // retried on the next open
       });
+      data = d;
     }
-    return waveform.data;
+    return data;
   }
 
   /** Writes the edited copy; behaves like finalizeSession (progress view, done event, error banner, killed on quit). */
-  async function exportEdited(ranges: Range[]): Promise<void> {
+  async function exportEdited(ranges: ClipRange[]): Promise<void> {
     const src = lastDone;
     if (!src) throw new Error(t('error.noEditVideo'));
     if (starting || finalizing || controller.state !== 'idle') throw new Error(alreadyBusy());
@@ -469,7 +513,8 @@ app.whenReady().then(async () => {
     const job = { abort: new AbortController(), parts: [] as string[] };
     runningAssembly = job;
     try {
-      const r = await exportEdit(src, ranges, encoder, (p) => home.events.progress(p), {
+      const clips = Object.fromEntries([...addedClips].map(([id, c]) => [id, c.path]));
+      const r = await exportEdit({ ...src, clips }, ranges, encoder, (p) => home.events.progress(p), {
         run: (args, totalSec, cb) => runAssembly(args, totalSec, cb, launchers.assembly(job.abort.signal)),
         aborted: () => job.abort.signal.aborted,
         onParts: (parts) => { job.parts.push(...parts); },
@@ -536,6 +581,8 @@ app.whenReady().then(async () => {
     editOpen,
     editExport: exportEdited,
     editWaveform,
+    editAddClip,
+    editClipDurations,
     captureShortcuts: (on) => {
       if (on) shortcuts.suspend();
       else shortcuts.resume(); // un refus éventuel est signalé à l'enregistrement des réglages

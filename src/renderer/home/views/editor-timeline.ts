@@ -8,13 +8,16 @@ import {
 
 /** What the zoomable timeline needs from the editor. */
 export interface TimelineCtx {
-  duration: number;
+  /** Length of the whole timeline (it changes when a video is added or removed). */
+  duration(): number;
   /** The editor's timeline bar (pieces, handles, playhead); it is placed above the waveform. */
   track: HTMLElement;
   /** Current edit (for the colours of removed and trimmed parts, and the cut lines). */
   state(): EditState;
   /** Playhead time. */
   now(): number;
+  /** Moves the playhead (pressing the overview strip). */
+  seek(t: number): void;
 }
 
 export interface TimelineView {
@@ -26,6 +29,8 @@ export interface TimelineView {
   scroller: HTMLElement;
   /** Timeline bar + waveform: pressing anywhere on them moves the playhead. */
   lanes: HTMLElement;
+  /** Time ruler above the bar: pressing it moves the playhead too. */
+  ruler: HTMLElement;
   /** Waveform data arrived (null: the video has no sound; 'error': it could not be read). */
   setWaveform(data: WaveformData | null | 'error'): void;
   /** The edit changed: repaint the colours and cut lines. */
@@ -45,7 +50,7 @@ const RULER = { minor: '#4a4d5a', major: '#9096a6', text: '#9096a6' };
 
 /** Waveform, time ruler, overview and zoom of the editor's timeline. */
 export function createTimeline(ctx: TimelineCtx): TimelineView {
-  const D = ctx.duration;
+  const D = (): number => ctx.duration();
   let zoom = ZOOM_MIN;
   let data: WaveformData | null = null;
 
@@ -75,12 +80,12 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
   const scroller = el('div', { class: 'tl-scroll' }, inner);
 
   // --- Geometry --------------------------------------------------------------
-  const timeX = (r: DOMRect, x: number): number => (r.width > 0 ? ((x - r.left) / r.width) * D : 0);
+  const timeX = (r: DOMRect, x: number): number => (r.width > 0 ? ((x - r.left) / r.width) * D() : 0);
   /** Where time `t` is in the scrolled content (px from its left edge). */
   const contentX = (at: number): number => {
     const tr = ctx.track.getBoundingClientRect();
     const sr = scroller.getBoundingClientRect();
-    return tr.left - sr.left + scroller.scrollLeft + (at / D) * tr.width;
+    return tr.left - sr.left + scroller.scrollLeft + (at / D()) * tr.width;
   };
   const maxScroll = (): number => scroller.scrollWidth - scroller.clientWidth;
   /** Part of `node` visible in the scroller: offset in it (px), width, and the times at both edges. */
@@ -154,7 +159,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
   function paintOverview(): void {
     const w = overview.clientWidth;
     const g = prepare(ovCanvas, w, overview.clientHeight);
-    if (g && data) drawBars(g, overviewBars, 0, D, overview.clientHeight, 1, 1);
+    if (g && data) drawBars(g, overviewBars, 0, D(), overview.clientHeight, 1, 1);
   }
 
   function paintRuler(): void {
@@ -188,7 +193,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
       ovWin.style.left = `${(scroller.scrollLeft / total) * 100}%`;
       ovWin.style.width = `${(scroller.clientWidth / total) * 100}%`;
     }
-    ovHead.style.left = `${(Math.min(Math.max(ctx.now(), 0), D) / D) * 100}%`;
+    ovHead.style.left = `${(Math.min(Math.max(ctx.now(), 0), D()) / D()) * 100}%`;
   }
 
   /** Recomputes what is visible (after a scroll, a zoom or a resize) and repaints everything. */
@@ -199,7 +204,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     barsEnd = view.t0 + ((n * (BAR + GAP)) / Math.max(1, view.width)) * (view.t1 - view.t0);
     bars = data ? barLevels(data.peaks, data.peaksPerSec, view.t0, barsEnd, n) : new Float32Array(0);
     const on = Math.floor(overview.clientWidth / 2);
-    if (data && overviewBars.length !== on) overviewBars = barLevels(data.peaks, data.peaksPerSec, 0, D, on);
+    if (data && overviewBars.length !== on) overviewBars = barLevels(data.peaks, data.peaksPerSec, 0, D(), on);
     paintWave();
     paintOverview();
     paintRuler();
@@ -238,7 +243,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
       // Ctrl + wheel: zoom around the mouse.
       e.preventDefault();
       const sr = scroller.getBoundingClientRect();
-      const at = Math.min(Math.max(timeX(ctx.track.getBoundingClientRect(), e.clientX), 0), D);
+      const at = Math.min(Math.max(timeX(ctx.track.getBoundingClientRect(), e.clientX), 0), D());
       setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8), at, e.clientX - sr.left);
     } else if (zoom > ZOOM_MIN && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
       // Plain wheel on a zoomed timeline scrolls it sideways.
@@ -247,11 +252,12 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     }
   }, { passive: false });
 
-  // Overview: press or drag to show that part of the video (the playhead does not move).
+  // Overview: press or drag to move the playhead there and show that part of the video.
   let panning = false;
   const panTo = (e: PointerEvent): void => {
-    const at = timeX(overview.getBoundingClientRect(), e.clientX);
-    scroller.scrollLeft = anchoredScroll(contentX(Math.min(Math.max(at, 0), D)), scroller.clientWidth / 2, maxScroll());
+    const at = Math.min(Math.max(timeX(overview.getBoundingClientRect(), e.clientX), 0), D());
+    scroller.scrollLeft = anchoredScroll(contentX(at), scroller.clientWidth / 2, maxScroll());
+    ctx.seek(at);
   };
   overview.addEventListener('pointerdown', (e) => { panning = true; overview.setPointerCapture(e.pointerId); panTo(e); });
   overview.addEventListener('pointermove', (e) => { if (panning) panTo(e); });
@@ -265,7 +271,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
   setZoom(ZOOM_MIN, 0, 0);
 
   return {
-    zoomControls, overview, scroller, lanes,
+    zoomControls, overview, scroller, lanes, ruler,
     setWaveform(d) {
       data = d === 'error' ? null : d;
       message.hidden = d !== null && d !== 'error';
