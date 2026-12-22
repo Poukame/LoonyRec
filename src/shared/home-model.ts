@@ -24,6 +24,7 @@ export interface SettingsPatch {
   shortcuts?: Partial<Shortcuts>;
   singleScreenBar?: Settings['singleScreenBar'];
   separateWebcamFile?: boolean;
+  micGainDb?: number;
   last?: Partial<Omit<Settings['last'], 'bubble'>>;
 }
 

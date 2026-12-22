@@ -69,6 +69,16 @@ describe('settings', () => {
       expect((await loadSettings(f, '/d')).separateWebcamFile, c).toBe(want);
     }
   });
+  test('gain du micro : +11 dB par défaut (fichier ancien compris), relu si valide', async () => {
+    const f = join(await tmp(), 'g.json');
+    for (const [c, want] of [
+      ['{}', 11], ['{"micGainDb":0}', 0], ['{"micGainDb":-12}', -12], ['{"micGainDb":30}', 30],
+      ['{"micGainDb":31}', 11], ['{"micGainDb":-13}', 11], ['{"micGainDb":2.5}', 11], ['{"micGainDb":"5"}', 11],
+    ] as const) {
+      await writeFile(f, c);
+      expect((await loadSettings(f, '/d')).micGainDb, c).toBe(want);
+    }
+  });
   test('dernière zone : relue si valide, null sinon', async () => {
     const d = await tmp();
     const f = join(d, 'z.json');

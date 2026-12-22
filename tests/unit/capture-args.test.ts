@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { buildCaptureArgs } from '../../src/main/capture/args';
 
-const base = { display: ':0', encoder: 'libx264' as const, outPath: '/s/capture_0.mkv' };
+const base = { display: ':0', encoder: 'libx264' as const, outPath: '/s/capture_0.mkv', micGainDb: 0 };
 
 describe('buildCaptureArgs', () => {
   test('screen + mic', () => {
@@ -19,6 +19,18 @@ describe('buildCaptureArgs', () => {
     expect(a).toContain('amix=inputs=2:duration=longest:normalize=0');
     expect(a).toContain('-map [a]');
   });
+  test('mic gain: amplified then limited, before the resync', () => {
+    const a = buildCaptureArgs({ ...base, micGainDb: 11, rect: null, micSource: 'mic', systemSource: null })!;
+    expect(a[a.indexOf('-af') + 1]).toMatch(/^volume=11dB,alimiter=.*level=0.*,aresample=async=1$/);
+  });
+  test('mic gain: only the mic is amplified when mixed with the computer audio', () => {
+    const a = buildCaptureArgs({ ...base, micGainDb: -6, rect: { x: 0, y: 0, w: 64, h: 64 }, micSource: 'mic', systemSource: 's' })!;
+    const g = a[a.indexOf('-filter_complex') + 1];
+    expect(g).toMatch(/^\[1:a\]volume=-6dB,[^;]*\[mic\];\[mic\]\[2:a\]amix=/);
+    expect(g.match(/volume=/g)).toHaveLength(1);
+  });
+  test('mic gain: never applied to the computer audio alone', () =>
+    expect(buildCaptureArgs({ ...base, micGainDb: 11, rect: null, micSource: null, systemSource: 's' })!.join(' ')).not.toContain('volume='));
   test('zone offset on second display', () =>
     expect(buildCaptureArgs({ ...base, rect: { x: 1980, y: 40, w: 800, h: 600 }, micSource: null, systemSource: null })!.join(' '))
       .toContain('-video_size 800x600 -i :0+1980,40'));

@@ -4,12 +4,21 @@ export interface CaptureArgsInput {
   display: string;
   rect: Rect | null;
   micSource: string | null;
+  /** Gain du micro en dB ; 0 = son inchangé. */
+  micGainDb: number;
   systemSource: string | null;
   encoder: CaptureEncoder;
   outPath: string;
 }
 
 const INPUT_OPTS = ['-thread_queue_size', '1024', '-use_wallclock_as_timestamps', '1'];
+
+/**
+ * Gain du micro, puis limiteur à -1 dB (0.891) pour qu'une voix forte ne sature pas. `level=0` coupe
+ * la remise à niveau automatique d'alimiter, qui ramènerait les crêtes à 0 dB. Retour en 16 bits
+ * (alimiter sort en flottant), sinon le FLAC passerait en 24 bits.
+ */
+const micGainFilter = (db: number): string => `volume=${db}dB,alimiter=limit=0.891:level=0,aformat=sample_fmts=s16`;
 
 /** Arguments ffmpeg pour un segment (écran et/ou audio). null si rien à capturer. */
 export function buildCaptureArgs(i: CaptureArgsInput): string[] | null {
@@ -34,10 +43,12 @@ export function buildCaptureArgs(i: CaptureArgsInput): string[] | null {
   }
 
   const mixed = audio.length === 2;
+  const gain = i.micSource && i.micGainDb !== 0 ? micGainFilter(i.micGainDb) : null;
   if (mixed) {
+    const mic = gain ? '[mic]' : `[${firstAudio}:a]`;
     args.push(
       '-filter_complex',
-      `[${firstAudio}:a][${firstAudio + 1}:a]amix=inputs=2:duration=longest:normalize=0[m];[m]aresample=async=1[a]`,
+      `${gain ? `[${firstAudio}:a]${gain}[mic];` : ''}${mic}[${firstAudio + 1}:a]amix=inputs=2:duration=longest:normalize=0[m];[m]aresample=async=1[a]`,
     );
   }
 
@@ -50,7 +61,7 @@ export function buildCaptureArgs(i: CaptureArgsInput): string[] | null {
   }
   if (audio.length > 0) {
     args.push('-c:a', 'flac');
-    if (!mixed) args.push('-af', 'aresample=async=1');
+    if (!mixed) args.push('-af', `${gain ? `${gain},` : ''}aresample=async=1`);
   }
 
   args.push('-copyts', i.outPath);

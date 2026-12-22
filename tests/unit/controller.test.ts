@@ -10,7 +10,7 @@ const NOTHING_MSG = 'La caméra a été perdue : il n\'y a plus rien à enregist
 
 const cfg: RecordingConfig = {
   mode: 'fullscreen', captureRect: { x: 0, y: 0, w: 1920, h: 1080 },
-  micSource: 'mic', systemSource: null, withWebcam: true, outputDir: '/out',
+  micSource: 'mic', micGainDb: 7, systemSource: null, withWebcam: true, outputDir: '/out',
 };
 
 interface FakeHandle extends CaptureHandle { stop: Mock<() => Promise<void>>; exit(code: number | null): void; args: string[] }

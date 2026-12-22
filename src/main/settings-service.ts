@@ -1,6 +1,7 @@
 import type { CaptureMode, Settings, Shortcuts } from '../shared/types';
 import { isBlurQuality, isBlurStrength } from '../shared/blur';
 import { isBorderColor, isBorderWidth, isBubbleShape } from '../shared/bubble-look';
+import { isMicGain } from '../shared/mic-gain';
 import { parseZone } from '../shared/geometry';
 import { isLocale, t } from '../shared/i18n';
 import type { SettingsPatch } from '../shared/home-model';
@@ -41,6 +42,10 @@ export function applyPatch(current: Settings, patch: unknown): PatchResult {
   if (patch['separateWebcamFile'] !== undefined) {
     if (typeof patch['separateWebcamFile'] !== 'boolean') return bad('separateWebcamFile');
     next.separateWebcamFile = patch['separateWebcamFile'];
+  }
+  if (patch['micGainDb'] !== undefined) {
+    if (!isMicGain(patch['micGainDb'])) return bad('micGainDb');
+    next.micGainDb = patch['micGainDb'];
   }
   if (patch['shortcuts'] !== undefined) {
     if (!isObj(patch['shortcuts'])) return bad('shortcuts');

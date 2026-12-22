@@ -1,9 +1,10 @@
-import { el, nodes, toggle } from '../dom';
+import { el, nodes, slider, toggle } from '../dom';
 import { keyEventToAccelerator, findDuplicateShortcuts } from '../../../shared/accelerator';
 import {
   SHORTCUT_FIELDS, applyCapturedShortcut, duplicateMessages, shortcutLabel, shortcutName, shortcutTaken,
 } from '../../../shared/home-model';
 import { LOCALE_NAMES, LOCALES, isLocale, t } from '../../../shared/i18n';
+import { MIC_GAIN_DEFAULT, MIC_GAIN_MAX, MIC_GAIN_MIN, micGainLabel } from '../../../shared/mic-gain';
 import type { Settings, Shortcuts } from '../../../shared/types';
 
 export interface SettingsCtx { api: Window['myloom']['home']; close(): void }
@@ -80,6 +81,22 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
 
     const webcamFile = toggle(t('settings.separateWebcamFile'), draft.separateWebcamFile, (on) => { draft = { ...draft, separateWebcamFile: on }; });
 
+    const gain = slider(t('settings.micGain'), draft.micGainDb, [t('settings.micGainLow'), t('settings.micGainHigh')],
+      (v) => setGain(v), (v) => setGain(v), { min: MIC_GAIN_MIN, max: MIC_GAIN_MAX, step: 1 });
+    gain.row.classList.add('mic-gain');
+    const gainLabel = gain.row.querySelector('.label') as HTMLElement;
+    const gainInput = gain.row.querySelector('input') as HTMLInputElement;
+    const setGain = (v: number): void => {
+      draft = { ...draft, micGainDb: v };
+      gainLabel.textContent = t('settings.micGainValue', { value: micGainLabel(v) });
+      gainInput.setAttribute('aria-valuetext', micGainLabel(v));
+    };
+    setGain(draft.micGainDb);
+    const gainReset = el('button', {
+      type: 'button', class: 'link',
+      on: { click: () => { gainInput.value = String(MIC_GAIN_DEFAULT); setGain(MIC_GAIN_DEFAULT); } },
+    }, t('settings.micGainReset', { value: micGainLabel(MIC_GAIN_DEFAULT) }));
+
     const save = el('button', {
       type: 'button', class: 'primary',
       on: {
@@ -88,6 +105,7 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
           const patch = {
             language: draft.language, outputDir: draft.outputDir, shortcuts: draft.shortcuts,
             singleScreenBar: draft.singleScreenBar, separateWebcamFile: draft.separateWebcamFile,
+            micGainDb: draft.micGainDb,
           };
           ctx.api.saveSettings(patch).then((r) => {
             if (r.ok) { ctx.close(); return; }
@@ -113,6 +131,10 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
       ...fields,
       el('h2', {}, t('settings.barTitle')),
       bar,
+      el('h2', {}, t('setup.mic')),
+      gain.row,
+      gainReset,
+      el('p', { class: 'muted' }, t('settings.micGainHint')),
       el('h2', {}, t('settings.webcamTitle')),
       webcamFile,
       el('p', { class: 'muted' }, t('settings.separateWebcamFileHint')),

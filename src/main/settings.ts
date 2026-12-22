@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Settings } from '../shared/types';
 import { BLUR_QUALITY_DEFAULT, BLUR_STRENGTH_DEFAULT, isBlurQuality, isBlurStrength } from '../shared/blur';
 import { BUBBLE_BORDER_DEFAULT, BUBBLE_SHAPE_DEFAULT, isBubbleShape, parseBubbleBorder } from '../shared/bubble-look';
+import { MIC_GAIN_DEFAULT, isMicGain } from '../shared/mic-gain';
 import { parseZone } from '../shared/geometry';
 import { DEFAULT_LOCALE, isLocale, t } from '../shared/i18n';
 
@@ -13,6 +14,7 @@ export function defaultSettings(desktopDir: string): Settings {
     shortcuts: { startStop: 'CommandOrControl+Shift+R', pauseResume: 'CommandOrControl+Shift+P', blur: 'CommandOrControl+Shift+B', camera: 'CommandOrControl+Shift+C' },
     singleScreenBar: 'hidden',
     separateWebcamFile: true,
+    micGainDb: MIC_GAIN_DEFAULT,
     last: {
       cameraId: null, micName: null, systemAudio: false,
       mode: 'fullscreen', displayId: null,
@@ -56,6 +58,7 @@ export async function loadSettings(file: string, desktopDir: string): Promise<Se
     if (!MODES.includes(s.last.mode)) s.last.mode = defaults.last.mode;
     if (!BARS.includes(s.singleScreenBar)) s.singleScreenBar = defaults.singleScreenBar;
     if (!isLocale(s.language)) s.language = defaults.language;
+    if (!isMicGain(s.micGainDb)) s.micGainDb = defaults.micGainDb;
     if (!isBlurStrength(s.last.blurStrength)) s.last.blurStrength = defaults.last.blurStrength;
     if (!isBlurQuality(s.last.blurQuality)) s.last.blurQuality = defaults.last.blurQuality;
     // deepMerge ne garde pas d'objet pour une valeur par défaut null : la zone est relue et validée ici.

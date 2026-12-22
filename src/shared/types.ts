@@ -16,6 +16,8 @@ export interface Settings {
   singleScreenBar: 'hidden' | 'discreet';
   /** Enregistrer aussi la caméra dans une vidéo séparée (`_webcam.mp4`) ; toujours le cas en mode Webcam seule. */
   separateWebcamFile: boolean;
+  /** Gain appliqué au micro pendant l'enregistrement, en dB (le son de l'ordinateur n'est pas modifié). */
+  micGainDb: number;
   last: {
     cameraId: string | null; micName: string | null; systemAudio: boolean;
     mode: CaptureMode; displayId: number | null;

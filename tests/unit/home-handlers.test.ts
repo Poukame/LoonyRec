@@ -179,6 +179,9 @@ describe('home handlers', () => {
     const { h } = setup();
     expect(await h.saveSettings({ separateWebcamFile: false })).toEqual({ ok: true });
     expect((await stored()).separateWebcamFile).toBe(false);
+    expect(await h.saveSettings({ micGainDb: 5 })).toEqual({ ok: true });
+    for (const v of [31, -13, 1.5, '5', null]) expect((await h.saveSettings({ micGainDb: v } as never)).ok, String(v)).toBe(false);
+    expect((await stored()).micGainDb).toBe(5);
     expect((await h.saveSettings({ separateWebcamFile: 'non' } as never)).ok).toBe(false);
     expect((await stored()).separateWebcamFile).toBe(false);
   });

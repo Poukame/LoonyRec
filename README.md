@@ -50,6 +50,10 @@ Can be changed in Settings. A shortcut must include Ctrl, Alt or Super (Shift al
   - "Compact bar": a small icon bar in the bottom-right corner of the recorded area. It **appears in the video**.
 - The notification area icon is there for the whole recording, whatever the bar setting.
 
+## Microphone level
+
+**Settings → Microphone** sets the gain added to the microphone, from -12 to +30 dB (+11 dB by default, which brings a quiet USB microphone to a normal level). It is applied while recording, so a change only affects the next recordings. Peaks are limited to about -1 dB so a loud voice does not clip. The computer audio is never amplified, and the microphone volume of the system is not touched. At 0 dB the sound is recorded as is.
+
 ## Files
 
 - Final videos go to the output folder, `~/Desktop` by default, which can be changed in Settings. Names: `LoonyRec_YYYY-MM-DD_HH-MM-SS.mp4` (and `..._webcam.mp4` for the webcam).

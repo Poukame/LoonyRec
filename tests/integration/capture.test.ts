@@ -14,7 +14,7 @@ describe.skipIf(!process.env.DISPLAY)('startCapture (x11grab réel)', () => {
     const out = join(dir, 'capture_0.mkv');
     const args = buildCaptureArgs({
       display: process.env.DISPLAY!, rect: { x: 0, y: 0, w: 320, h: 240 },
-      micSource: null, systemSource: null, encoder: 'libx264', outPath: out,
+      micSource: null, systemSource: null, micGainDb: 0, encoder: 'libx264', outPath: out,
     })!;
     const h = startCapture(args);
     await new Promise((r) => setTimeout(r, 2000));

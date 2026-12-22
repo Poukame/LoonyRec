@@ -363,7 +363,7 @@ app.whenReady().then(async () => {
     bubble.setConstraint(bubbleConstraintFor(req.mode, rect));
     return {
       cfg: {
-        mode: req.mode, captureRect: rect, micSource, systemSource, outputDir: current.outputDir,
+        mode: req.mode, captureRect: rect, micSource, micGainDb: current.micGainDb, systemSource, outputDir: current.outputDir,
         // Vidéo webcam séparée : désactivable dans les réglages, sauf en mode Webcam seule (c'est alors la vidéo).
         withWebcam: req.cameraId !== null && (req.mode === 'webcam' || current.separateWebcamFile),
       },

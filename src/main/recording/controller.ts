@@ -5,7 +5,7 @@ import type { CaptureHandle } from '../capture/process';
 import type { SessionStore } from '../session/store';
 import type { CaptureEncoder, CaptureMode, Rect, RecState } from '../../shared/types';
 
-export interface RecordingConfig { mode: CaptureMode; captureRect: Rect | null; micSource: string | null; systemSource: string | null; withWebcam: boolean; outputDir: string }
+export interface RecordingConfig { mode: CaptureMode; captureRect: Rect | null; micSource: string | null; micGainDb: number; systemSource: string | null; withWebcam: boolean; outputDir: string }
 export interface ControllerDeps {
   store: Pick<SessionStore, 'create' | 'update' | 'dir' | 'remove'>;
   encoder: CaptureEncoder; display: string;
@@ -134,7 +134,7 @@ export class RecordingController {
 
   private captureArgs(cfg: RecordingConfig, outPath: string): string[] | null {
     return buildCaptureArgs({
-      display: this.deps.display, rect: cfg.captureRect, micSource: cfg.micSource,
+      display: this.deps.display, rect: cfg.captureRect, micSource: cfg.micSource, micGainDb: cfg.micGainDb,
       systemSource: cfg.systemSource, encoder: this.deps.encoder, outPath,
     });
   }
