@@ -217,9 +217,10 @@ describe('conversions', () => {
 });
 
 describe('home handlers : éditeur', () => {
-  const info = { mediaUrl: 'loonyrec-media://last/video.mp4', durationSec: 10, hasWebcam: false };
+  const info = { mediaUrl: 'loonyrec-media://last/video.mp4', durationSec: 10, hasWebcam: false, suggestedName: 'v_edited' };
+  const options = { name: null, volume: 100 };
   const editSetup = (busy = false) => {
-    const editExport = vi.fn(async (_ranges: unknown) => undefined);
+    const editExport = vi.fn(async (_ranges: unknown, _options: unknown) => undefined);
     const { h } = setup({ busy: vi.fn(() => busy), editOpen: vi.fn(async () => info), editExport, editClipDurations: () => ({ rec: 10, a: 3 }) });
     return { h, editExport };
   };
@@ -231,21 +232,33 @@ describe('home handlers : éditeur', () => {
   test('editExport transmet les plages validées', async () => {
     const { h, editExport } = editSetup();
     const ranges = [{ clipId: 'rec', start: 0, end: 2 }, { clipId: 'rec', start: 5, end: 10 }, { clipId: 'a', start: 0, end: 3 }];
-    await h.editExport(ranges);
-    expect(editExport).toHaveBeenCalledWith(ranges);
+    await h.editExport(ranges, options);
+    expect(editExport).toHaveBeenCalledWith(ranges, options);
   });
 
   test('editExport refuse des plages invalides sans rien exporter', async () => {
     const { h, editExport } = editSetup();
-    await expect(h.editExport([{ clipId: 'rec', start: 0, end: 99 }])).rejects.toThrow('pas valides');
-    await expect(h.editExport([{ clipId: 'other', start: 0, end: 1 }])).rejects.toThrow('pas valides');
-    await expect(h.editExport('nope')).rejects.toThrow('pas valides');
+    await expect(h.editExport([{ clipId: 'rec', start: 0, end: 99 }], options)).rejects.toThrow('pas valides');
+    await expect(h.editExport([{ clipId: 'other', start: 0, end: 1 }], options)).rejects.toThrow('pas valides');
+    await expect(h.editExport('nope', options)).rejects.toThrow('pas valides');
     expect(editExport).not.toHaveBeenCalled();
   });
 
   test('editExport est refusé pendant un enregistrement ou un assemblage', async () => {
     const { h, editExport } = editSetup(true);
-    await expect(h.editExport([{ clipId: 'rec', start: 0, end: 2 }])).rejects.toThrow('déjà en cours');
+    await expect(h.editExport([{ clipId: 'rec', start: 0, end: 2 }], options)).rejects.toThrow('déjà en cours');
+    expect(editExport).not.toHaveBeenCalled();
+  });
+
+  test('editExport nettoie le nom et refuse un nom ou un volume invalide', async () => {
+    const { h, editExport } = editSetup();
+    const ranges = [{ clipId: 'rec', start: 0, end: 2 }];
+    await h.editExport(ranges, { name: ' Ma démo.mp4 ', volume: 150 });
+    expect(editExport).toHaveBeenCalledWith(ranges, { name: 'Ma démo', volume: 150 });
+    editExport.mockClear();
+    await expect(h.editExport(ranges, { name: '../ailleurs', volume: 100 })).rejects.toThrow('nom de fichier');
+    await expect(h.editExport(ranges, { name: null, volume: 900 })).rejects.toThrow('Volume');
+    await expect(h.editExport(ranges, undefined)).rejects.toThrow();
     expect(editExport).not.toHaveBeenCalled();
   });
 });

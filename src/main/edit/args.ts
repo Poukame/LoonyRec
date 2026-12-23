@@ -14,12 +14,17 @@ export interface EditInput {
    * null: a single source, kept as it is.
    */
   size: Size | null;
+  /** Volume of the sound, in percent (default 100: unchanged). */
+  volume?: number;
   encoder: CaptureEncoder;
   outPath: string;
 }
 
 const fitTo = ({ w, h }: Size): string =>
   `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p`;
+/** Volume change; when raised, peaks are held at -1 dB so they do not clip (same limiter as the microphone gain). */
+const volumeFilter = (percent: number): string =>
+  `volume=${num(percent / 100)}${percent > 100 ? ',alimiter=limit=0.891:level=0' : ''}`;
 const AUDIO_FORMAT = 'aresample=48000,aformat=sample_rates=48000:channel_layouts=stereo';
 
 /**
@@ -51,7 +56,10 @@ export function buildEditArgs(i: EditInput): string[] {
       n++;
     }
   });
-  graph.push(`${concatIn.join('')}concat=n=${n}:v=1:a=${withAudio ? 1 : 0}[vc]${withAudio ? '[ac]' : ''}`);
+  const volume = i.volume ?? 100;
+  const adjust = withAudio && volume !== 100;
+  graph.push(`${concatIn.join('')}concat=n=${n}:v=1:a=${withAudio ? 1 : 0}[vc]${withAudio ? (adjust ? '[am]' : '[ac]') : ''}`);
+  if (adjust) graph.push(`[am]${volumeFilter(volume)}[ac]`);
   args.push(...ffmpegTail(graph, { vaapi, withAudio, outPath: i.outPath }));
   return args;
 }

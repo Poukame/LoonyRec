@@ -1,5 +1,7 @@
 import { access, rename, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { RECORDING_CLIP, type ClipRange } from '../../shared/edit-model';
+import type { EditExportOptions } from '../../shared/home-model';
 import { evenRect } from '../../shared/geometry';
 import type { CaptureEncoder, Size } from '../../shared/types';
 import { runAssembly } from '../assembly/run';
@@ -35,15 +37,17 @@ const stem = (p: string): string => p.replace(/\.mp4$/, '');
 
 /**
  * Output names next to the originals: `<name>_edited.mp4`, then `_edited-2`, `_edited-3`…
+ * With a chosen `name`: `<name>.mp4` and `<name>_webcam.mp4`, then `<name>-2`…
  * A number is used only when neither the main nor the webcam output already exists.
  */
 export async function editedPaths(
-  mainPath: string, webcamPath: string | null, exists: (p: string) => Promise<boolean>,
+  mainPath: string, webcamPath: string | null, exists: (p: string) => Promise<boolean>, name: string | null = null,
 ): Promise<EditedPaths> {
   for (let n = 1; ; n++) {
-    const suffix = n === 1 ? '_edited' : `_edited-${n}`;
-    const main = `${stem(mainPath)}${suffix}.mp4`;
-    const webcam = webcamPath ? `${stem(webcamPath)}${suffix}.mp4` : null;
+    const number = n === 1 ? '' : `-${n}`;
+    const chosen = name === null ? null : join(dirname(mainPath), `${name}${number}`);
+    const main = chosen ? `${chosen}.mp4` : `${stem(mainPath)}_edited${number}.mp4`;
+    const webcam = !webcamPath ? null : chosen ? `${chosen}_webcam.mp4` : `${stem(webcamPath)}_edited${number}.mp4`;
     if (await exists(main) || (webcam !== null && await exists(webcam))) continue;
     return {
       main, webcam,
@@ -73,6 +77,7 @@ export async function exportEdit(
   encoder: CaptureEncoder,
   onProgress: (ratio: number) => void,
   deps: Partial<ExportDeps> = {},
+  options: Partial<EditExportOptions> = {},
 ): Promise<{ mainPath: string; webcamPath: string | null }> {
   if (ranges.length === 0) throw new Error('edit: nothing to export');
   const pathOf = (id: string): string => {
@@ -84,7 +89,7 @@ export async function exportEdit(
   const d = { ...defaultDeps, ...deps };
   const recRanges = ranges.filter((r) => r.clipId === RECORDING_CLIP);
   const webcamPath = recRanges.length > 0 ? src.webcamPath : null;
-  const paths = await editedPaths(src.mainPath, webcamPath, d.exists);
+  const paths = await editedPaths(src.mainPath, webcamPath, d.exists, options.name ?? null);
   d.onParts?.(paths.webcamPart ? [paths.mainPart, paths.webcamPart] : [paths.mainPart]);
   const jobs: Job[] = [{ part: paths.mainPart, ranges, totalSec: seconds(ranges), isWebcam: false }];
   if (webcamPath && paths.webcamPart) jobs.push({ part: paths.webcamPart, ranges: recRanges, totalSec: seconds(recRanges), isWebcam: true });
@@ -116,15 +121,16 @@ export async function exportEdit(
 
   const encode = async (job: Job, progress: (r: number) => void): Promise<void> => {
     const { sources, size } = await sourcesOf(job);
+    const args = (e: CaptureEncoder): string[] => buildEditArgs({ sources, size, volume: options.volume, encoder: e, outPath: job.part });
     const enc: CaptureEncoder = software ? 'libx264' : encoder;
     try {
-      await d.run(buildEditArgs({ sources, size, encoder: enc, outPath: job.part }), job.totalSec, progress);
+      await d.run(args(enc), job.totalSec, progress);
     } catch (e) {
       if (enc !== 'h264_vaapi' || d.aborted()) throw e;
       console.warn('[edit] h264_vaapi failed, retrying with libx264:', e);
       software = true;
       await d.remove(job.part).catch(() => undefined);
-      await d.run(buildEditArgs({ sources, size, encoder: 'libx264', outPath: job.part }), job.totalSec, progress);
+      await d.run(args('libx264'), job.totalSec, progress);
     }
   };
 

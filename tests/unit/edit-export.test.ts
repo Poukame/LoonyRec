@@ -20,6 +20,14 @@ describe('editedPaths', () => {
     expect(b.main).toBe('/o/b_edited-3.mp4');
   });
 
+  test('a chosen name replaces the default one, in the same folder, and never overwrites', async () => {
+    const a = await editedPaths('/o/b.mp4', '/o/b_webcam.mp4', taken(), 'Démo');
+    expect([a.main, a.webcam, a.mainPart]).toEqual(['/o/Démo.mp4', '/o/Démo_webcam.mp4', '/o/Démo.part.mp4']);
+    const b = await editedPaths('/o/b.mp4', '/o/b_webcam.mp4', taken('/o/Démo_webcam.mp4'), 'Démo');
+    expect([b.main, b.webcam]).toEqual(['/o/Démo-2.mp4', '/o/Démo-2_webcam.mp4']);
+    expect((await editedPaths('/o/b.mp4', null, taken('/o/b.mp4'), 'b')).main).toBe('/o/b-2.mp4'); // the original is safe
+  });
+
   test('without a webcam file there is no webcam output', async () => {
     const p = await editedPaths('/o/b.mp4', null, taken());
     expect(p.webcam).toBeNull();

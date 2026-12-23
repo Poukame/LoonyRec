@@ -4,7 +4,7 @@ import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
 import { RECORDING_CLIP, type ClipRange } from '../shared/edit-model';
-import { fileName, refusedShortcutsMessage, type AddedClipInfo, type EditOpenInfo, type WaveformData } from '../shared/home-model';
+import { fileName, refusedShortcutsMessage, type AddedClipInfo, type EditExportOptions, type EditOpenInfo, type WaveformData } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
@@ -12,7 +12,7 @@ import type { DisplayInfo, Rect, RecState, Shortcuts } from '../shared/types';
 import { assembleJournal, outputPaths } from './assembly/session';
 import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
-import { exportEdit } from './edit/export';
+import { editedPaths, exportEdit } from './edit/export';
 import { serveVideo } from './edit/media';
 import { extractWaveform } from './edit/waveform';
 import { RecordingController, type RecordingConfig } from './recording/controller';
@@ -35,7 +35,7 @@ import { createOverlayWindow } from './windows/overlay';
 // Preview of the video just recorded in the editor (served by protocol.handle below, never any other file).
 const MEDIA_SCHEME = 'loonyrec-media';
 protocol.registerSchemesAsPrivileged([
-  { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
 
 /** `finalizing` value while an edited video is being exported (not a session id). */
@@ -455,7 +455,11 @@ app.whenReady().then(async () => {
     if (!src) throw new Error(t('error.noEditVideo'));
     const info = await probeMedia(src.mainPath).catch(() => { throw new Error(t('error.noEditVideo')); });
     if (lastDone === src) recordingDuration = info.durationSec;
-    return { mediaUrl: `${MEDIA_SCHEME}://last/video.mp4?v=${Date.now()}`, durationSec: info.durationSec, hasWebcam: src.webcamPath !== null };
+    const suggested = await editedPaths(src.mainPath, src.webcamPath, exists);
+    return {
+      mediaUrl: `${MEDIA_SCHEME}://last/video.mp4?v=${Date.now()}`, durationSec: info.durationSec, hasWebcam: src.webcamPath !== null,
+      suggestedName: fileName(suggested.main).replace(/\.mp4$/, ''),
+    };
   }
 
   /** Asks for a video to add to the timeline; refuses a file without a picture or a length. */
@@ -504,7 +508,7 @@ app.whenReady().then(async () => {
   }
 
   /** Writes the edited copy; behaves like finalizeSession (progress view, done event, error banner, killed on quit). */
-  async function exportEdited(ranges: ClipRange[]): Promise<void> {
+  async function exportEdited(ranges: ClipRange[], options: EditExportOptions): Promise<void> {
     const src = lastDone;
     if (!src) throw new Error(t('error.noEditVideo'));
     if (starting || finalizing || controller.state !== 'idle') throw new Error(alreadyBusy());
@@ -518,7 +522,7 @@ app.whenReady().then(async () => {
         run: (args, totalSec, cb) => runAssembly(args, totalSec, cb, launchers.assembly(job.abort.signal)),
         aborted: () => job.abort.signal.aborted,
         onParts: (parts) => { job.parts.push(...parts); },
-      });
+      }, options);
       onDone(r);
     } catch (e) {
       console.error('[edit] export failed:', e);

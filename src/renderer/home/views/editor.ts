@@ -3,16 +3,17 @@ import {
   EditHistory, RECORDING_CLIP, canExport, clipAt, formatClock, initialEdit, insertClip, keptDuration, keptRanges, moveCut,
   nextPlayableTime, pieceAt, pieces, rangesByClip, removeClip, setTrim, split, toggleRemove, type ClipRange, type EditState,
 } from '../../../shared/edit-model';
-import type { AddedClipInfo, EditOpenInfo, WaveformData } from '../../../shared/home-model';
+import { EDIT_VOLUME_DEFAULT, EDIT_VOLUME_MAX, cleanOutputName, type AddedClipInfo, type EditExportOptions, type EditOpenInfo, type WaveformData } from '../../../shared/home-model';
 import { t } from '../../../shared/i18n';
 import { joinWaveforms } from '../../../shared/timeline-zoom';
 import { createPlayer } from './editor-player';
 import { createTimeline } from './editor-timeline';
+import { createVolume } from './editor-volume';
 
 export interface EditorCtx {
   info: EditOpenInfo;
   /** Starts the export of these ranges (the main process then switches the window to the progress view). */
-  exportRanges(ranges: ClipRange[]): Promise<void>;
+  exportRanges(ranges: ClipRange[], options: EditExportOptions): Promise<void>;
   /** Back to the "Video ready" screen. */
   back(): void;
   /** Sound levels of a clip for the waveform (null: it has no sound). */
@@ -39,7 +40,8 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
   const err = el('p', { class: 'banner error', role: 'alert', hidden: true });
   const showError = (message: string): void => { err.hidden = false; err.textContent = message; };
 
-  const video = el('video', { class: 'editor-video', src: ctx.info.mediaUrl, preload: 'auto' });
+  const video = el('video', { class: 'editor-video', crossorigin: 'anonymous', src: ctx.info.mediaUrl, preload: 'auto' });
+  const volume = createVolume(video);
   video.addEventListener('error', () => showError(t('editor.loadError')));
   const playerClips = (s: EditState) => s.clips.map((c) => ({ url: clipUrls.get(c.id) ?? '', duration: c.duration }));
   const player = createPlayer(video, playerClips(history.state), (playing) => {
@@ -120,6 +122,18 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
   const removeClipBtn = el('button', { type: 'button', class: 'secondary', hidden: true }, t('editor.removeClip'));
   const backBtn = el('button', { type: 'button', class: 'secondary' }, t('editor.cancel'));
 
+  // Volume of the whole result (heard in the preview) and name of the exported file.
+  const volumeLevel = el('span', { class: 'volume-level' }, `${EDIT_VOLUME_DEFAULT}%`);
+  const volumeInput = el('input', {
+    type: 'range', min: 0, max: EDIT_VOLUME_MAX, step: 5, value: EDIT_VOLUME_DEFAULT,
+    'aria-label': t('editor.volume'), title: t('editor.volumeHint'),
+  });
+  const volumePercent = (): number => Number(volumeInput.value);
+  const nameInput = el('input', { type: 'text', value: ctx.info.suggestedName, spellcheck: 'false', 'aria-label': t('editor.fileName') });
+  /** Something would differ from the original: cuts, added videos or volume. */
+  const exportable = (s: EditState): boolean =>
+    canExport(s) || (volumePercent() !== EDIT_VOLUME_DEFAULT && rangesByClip(s).length > 0);
+
   let lastPiece = -2;
   let shownTime = -1;
 
@@ -157,7 +171,7 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
     syncCutHandles(s);
     undoBtn.disabled = !history.canUndo;
     redoBtn.disabled = !history.canRedo;
-    exportBtn.disabled = !canExport(s);
+    exportBtn.disabled = !exportable(s);
     result.textContent = t('editor.result', { kept: formatClock(keptDuration(s)), total: formatClock(total()) });
     shownTime = -1;
     syncTime();
@@ -239,6 +253,13 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
   const togglePlay = (): void => {
     if (player.paused) player.play(); else player.pause();
   };
+  volumeInput.addEventListener('input', () => {
+    volumeLevel.textContent = `${volumePercent()}%`;
+    volume.set(volumePercent());
+    exportBtn.disabled = !exportable(state());
+  });
+  // Released with the mouse: the keyboard goes back to the editor (Space, arrows…).
+  volumeInput.addEventListener('pointerup', () => volumeInput.blur());
 
   playBtn.addEventListener('click', togglePlay);
   splitBtn.addEventListener('click', doSplit);
@@ -250,13 +271,22 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
   removeClipBtn.addEventListener('click', doRemoveClip);
   backBtn.addEventListener('click', () => ctx.back());
   exportBtn.addEventListener('click', () => {
-    if (!canExport(history.state)) return;
+    if (!exportable(history.state)) return;
+    let name: string | null;
+    try {
+      name = cleanOutputName(nameInput.value);
+    } catch (e) {
+      showError(errorText(e));
+      nameInput.focus();
+      return;
+    }
+    if (name === ctx.info.suggestedName) name = null;
     player.pause();
     exportBtn.disabled = true;
     err.hidden = true;
-    ctx.exportRanges(rangesByClip(history.state)).catch((e: unknown) => {
+    ctx.exportRanges(rangesByClip(history.state), { name, volume: volumePercent() }).catch((e: unknown) => {
       showError(errorText(e));
-      exportBtn.disabled = !canExport(history.state);
+      exportBtn.disabled = !exportable(history.state);
     });
   });
   video.addEventListener('seeked', () => { if (pieceAt(state(), now()) !== lastPiece) render(); else syncTime(); });
@@ -381,7 +411,9 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
     el('h1', {}, t('editor.title')),
     err,
     video,
-    el('div', { class: 'editor-row' }, playBtn, clock, el('span', { class: 'spacer' }), timeline.zoomControls, fsBtn),
+    el('div', { class: 'editor-row' }, playBtn, clock,
+      el('label', { class: 'volume', title: t('editor.volumeHint') }, t('editor.volume'), volumeInput, volumeLevel),
+      el('span', { class: 'spacer' }), timeline.zoomControls, fsBtn),
     timeline.overview,
     timeline.scroller,
     result,
@@ -389,7 +421,9 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
       el('span', { class: 'spacer' }), addStartBtn, addEndBtn, removeClipBtn),
     el('p', { class: 'muted small' }, t('editor.hint')),
     ctx.info.hasWebcam ? el('p', { class: 'muted small' }, t('editor.webcamNote')) : null,
-    el('div', { class: 'actions' }, backBtn, exportBtn));
+    el('div', { class: 'actions' },
+      el('label', { class: 'output-name' }, el('span', { class: 'muted' }, t('editor.fileName')), nameInput, el('span', { class: 'muted' }, '.mp4')),
+      backBtn, exportBtn));
   root.append(section);
   render();
 
@@ -403,6 +437,7 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
       player.pause();
       video.removeAttribute('src');
       video.load();
+      volume.destroy();
     },
   };
 }

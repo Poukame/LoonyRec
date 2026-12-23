@@ -38,7 +38,7 @@ beforeEach(async () => {
   Element.prototype.setPointerCapture = vi.fn();
   Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 44, width: 1000, height: 44, x: 0, y: 0, toJSON: () => ({}) });
   handle = mountEditor(root, {
-    info: { mediaUrl: 'x://video.mp4', durationSec: 12, hasWebcam: false },
+    info: { mediaUrl: 'x://video.mp4', durationSec: 12, hasWebcam: false, suggestedName: 'clip_edited' },
     exportRanges: (exportRanges = vi.fn(async () => undefined)),
     back: vi.fn(),
     loadWaveform: () => new Promise((resolve, reject) => { waveform = { resolve, reject }; }),
@@ -201,11 +201,47 @@ describe('editor view', () => {
     const remove = btn('Retirer cette vidéo');
     expect(remove.hidden).toBe(false);
     btn('Exporter').click();
-    expect(exportRanges).toHaveBeenCalledWith([{ clipId: 'rec', start: 0, end: 12 }, { clipId: 'c1', start: 0, end: 6 }]);
+    expect(exportRanges).toHaveBeenCalledWith([{ clipId: 'rec', start: 0, end: 12 }, { clipId: 'c1', start: 0, end: 6 }], { name: null, volume: 100 });
     remove.click();
     await frame();
     expect(pieceCount()).toBe(1);
     btn(UNDO).click();
     expect(pieceCount()).toBe(2);
+  });
+
+  const input = (label: string): HTMLInputElement => root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+  const setVolume = (v: number): void => { input('Volume').value = String(v); input('Volume').dispatchEvent(new Event('input', { bubbles: true })); };
+
+  test('changing the volume alone can be exported, and is heard in the preview', () => {
+    expect(btn('Exporter').disabled).toBe(true);
+    setVolume(50);
+    expect(video.volume).toBeCloseTo(0.5, 5);
+    expect(root.querySelector('.volume-level')?.textContent).toBe('50%');
+    btn('Exporter').click();
+    expect(exportRanges).toHaveBeenCalledWith([{ clipId: 'rec', start: 0, end: 12 }], { name: null, volume: 50 });
+  });
+
+  test('back at 100 % with no cut there is nothing to export', () => {
+    setVolume(50);
+    setVolume(100);
+    expect(btn('Exporter').disabled).toBe(true);
+  });
+
+  test('the file name can be changed before the export; an impossible one is refused with a message', () => {
+    setVolume(80);
+    expect(input('Nom du fichier').value).toBe('clip_edited');
+    input('Nom du fichier').value = 'a/b';
+    btn('Exporter').click();
+    expect(exportRanges).not.toHaveBeenCalled();
+    expect(root.querySelector('.banner.error')?.textContent).toContain('nom de fichier');
+    input('Nom du fichier').value = 'Ma démo.mp4';
+    btn('Exporter').click();
+    expect(exportRanges).toHaveBeenCalledWith(expect.anything(), { name: 'Ma démo', volume: 80 });
+  });
+
+  test('typing in the name field does not trigger the editor shortcuts', async () => {
+    await seekTo(5);
+    input('Nom du fichier').dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+    expect(pieceCount()).toBe(1);
   });
 });

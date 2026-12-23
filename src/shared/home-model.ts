@@ -148,7 +148,48 @@ export function fileName(p: string): string {
 }
 
 /** What the editor needs to show the video that was just recorded. */
-export interface EditOpenInfo { mediaUrl: string; durationSec: number; hasWebcam: boolean }
+export interface EditOpenInfo {
+  mediaUrl: string;
+  durationSec: number;
+  hasWebcam: boolean;
+  /** Name the exported file gets unless the user types another one (without `.mp4`). */
+  suggestedName: string;
+}
+
+/** Volume of the exported sound, in percent (100 = unchanged, 0 = muted). */
+export const EDIT_VOLUME_MAX = 400;
+export const EDIT_VOLUME_DEFAULT = 100;
+
+/** Choices made in the editor besides the cuts. */
+export interface EditExportOptions {
+  /** File name without `.mp4`; null: the suggested name. */
+  name: string | null;
+  /** 0 to EDIT_VOLUME_MAX. */
+  volume: number;
+}
+
+/** Longest file name accepted, in bytes: leaves room for `_webcam`, a number and `.part.mp4` under the usual 255. */
+const MAX_NAME_BYTES = 200;
+
+/** File name typed in the editor, without `.mp4`; null when left empty. Throws when it cannot be a file name. */
+export function cleanOutputName(raw: string): string | null {
+  const name = raw.trim().replace(/\.mp4$/i, '').trim();
+  if (name === '') return null;
+  if (name.startsWith('.') || /[/\\\u0000-\u001f\u007f]/.test(name) || new TextEncoder().encode(name).length > MAX_NAME_BYTES) {
+    throw new Error(t('error.invalidName'));
+  }
+  return name;
+}
+
+/** Checks the export options sent by the editor. */
+export function validateExportOptions(raw: unknown): EditExportOptions {
+  const { name, volume } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (name !== null && typeof name !== 'string') throw new Error(t('error.invalidName'));
+  if (typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > EDIT_VOLUME_MAX) {
+    throw new Error(t('error.invalidSetting', { what: t('editor.volume') }));
+  }
+  return { name: name === null ? null : cleanOutputName(name), volume };
+}
 
 /** A video added in the editor (its path stays in the main process; the renderer only knows its id). */
 export interface AddedClipInfo { id: string; name: string; durationSec: number; hasAudio: boolean; mediaUrl: string }

@@ -2,7 +2,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Locale } from '../shared/i18n';
 import { IPC, type AppInfo, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
-import type { AddedClipInfo, EditOpenInfo, SaveResult, WaveformData, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
+import type { AddedClipInfo, EditExportOptions, EditOpenInfo, SaveResult, WaveformData, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
 import type { ClipRange } from '../shared/edit-model';
 import type { BarButton, BarView } from '../shared/recording-ui';
 import type { BlurQuality } from '../shared/blur';
@@ -96,7 +96,7 @@ const home = {
   listUnfinished: (): Promise<UnfinishedSession[]> => invoke(IPC.homeListUnfinished),
   openFolder: (path: string): Promise<void> => invoke(IPC.homeOpenFolder, path),
   editOpen: (): Promise<EditOpenInfo> => invoke(IPC.homeEditOpen),
-  editExport: (ranges: ClipRange[]): Promise<void> => invoke(IPC.homeEditExport, ranges),
+  editExport: (ranges: ClipRange[], options: EditExportOptions): Promise<void> => invoke(IPC.homeEditExport, ranges, options),
   editWaveform: (clipId: string): Promise<WaveformData | null> => invoke(IPC.homeEditWaveform, clipId),
   editAddClip: (): Promise<AddedClipInfo | null> => invoke(IPC.homeEditAddClip),
   editLayout: (on: boolean): Promise<void> => invoke(IPC.homeEditLayout, on),

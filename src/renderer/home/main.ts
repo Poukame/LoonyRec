@@ -78,9 +78,9 @@ function showEditor(r: DoneResult): void {
       back: () => showDone(r),
       loadWaveform: (clipId) => api.editWaveform(clipId),
       addClip: () => api.editAddClip(),
-      exportRanges: (ranges) => {
+      exportRanges: (ranges, options) => {
         exportingEdit = true;
-        return api.editExport(ranges).catch((e: unknown) => { exportingEdit = false; throw e; });
+        return api.editExport(ranges, options).catch((e: unknown) => { exportingEdit = false; throw e; });
       },
     });
     teardown = () => {

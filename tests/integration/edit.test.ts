@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,5 +80,25 @@ describe('export of an edited video (real ffmpeg)', () => {
     expect(info.hasAudio).toBe(true);
     expect(info.durationSec).toBeGreaterThan(4.85);
     expect(info.durationSec).toBeLessThan(5.15);
+  }, T);
+
+  test('the volume changes the exported sound, without clipping when raised; the chosen name is used', async () => {
+    const src = join(dir, 'e.mp4');
+    makeClip(src, true); // sine at 1/8 of full scale, about -18 dB peak
+    const peak = (p: string): number => {
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-i', p, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { encoding: 'utf8' });
+      return Number(/max_volume: (-?[\d.]+) dB/.exec(r.stderr)?.[1]);
+    };
+    const run = (volume: number, name: string) => exportEdit(
+      { mainPath: src, webcamPath: null }, [{ clipId: 'rec', start: 0, end: 4 }], 'libx264', () => undefined, {}, { volume, name });
+    const base = peak(src);
+    const half = await run(50, 'Moitié');
+    expect(half.mainPath).toBe(join(dir, 'Moitié.mp4'));
+    expect(peak(half.mainPath) - base).toBeCloseTo(-6, 0);
+    const loud = await run(400, 'Fort');
+    expect(peak(loud.mainPath) - base).toBeCloseTo(12, 0);
+    const louder = await exportEdit({ mainPath: loud.mainPath, webcamPath: null }, [{ clipId: 'rec', start: 0, end: 4 }], 'libx264', () => undefined, {}, { volume: 400 });
+    expect(peak(louder.mainPath)).toBeLessThan(-0.3);
+    expect(peak((await run(0, 'Muet')).mainPath)).toBeLessThan(-80);
   }, T);
 });

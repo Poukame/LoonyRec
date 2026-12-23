@@ -29,7 +29,11 @@ export function parseByteRange(header: string | null, size: number): { start: nu
 export async function serveVideo(path: string, rangeHeader: string | null): Promise<Response> {
   const size = await stat(path).then((s) => s.size, () => -1);
   if (size < 0) return new Response('not found', { status: 404 });
-  const headers: Record<string, string> = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes' };
+  const headers: Record<string, string> = {
+    'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
+    // The editor passes the sound through Web Audio (volume above 100 %): without this it would be silenced.
+    'Access-Control-Allow-Origin': '*',
+  };
   if (size === 0) return new Response(null, { status: 200, headers: { ...headers, 'Content-Length': '0' } });
   const range = parseByteRange(rangeHeader, size);
   if (range === 'invalid') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } });

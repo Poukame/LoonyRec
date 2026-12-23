@@ -80,4 +80,13 @@ describe('buildEditArgs', () => {
     expect(g).not.toContain('anullsrc');
     expect(g).toContain('[v0][v1]concat=n=2:v=1:a=0[vc]');
   });
+
+  test('volume: applied to the joined sound, limited only when raised, absent at 100 % or without sound', () => {
+    const base = one([{ start: 0, end: 1 }]);
+    expect(graphOf(buildEditArgs({ ...base, volume: 100 }))).not.toContain('volume=');
+    expect(graphOf(buildEditArgs({ ...base, volume: 50 }))).toContain('[vc][am];[am]volume=0.5[ac]');
+    expect(graphOf(buildEditArgs({ ...base, volume: 0 }))).toContain('[am]volume=0[ac]');
+    expect(graphOf(buildEditArgs({ ...base, volume: 250 }))).toContain('[am]volume=2.5,alimiter=limit=0.891:level=0[ac]');
+    expect(graphOf(buildEditArgs({ ...one([{ start: 0, end: 1 }], false), volume: 50 }))).not.toContain('volume=');
+  });
 });
