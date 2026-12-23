@@ -47,6 +47,10 @@ if (!app.isPackaged && process.env['MYLOOM_FAKE_MEDIA'] === '1') {
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 }
 
+// Une seule instance : relancer LoonyRec alors qu'il est rangé dans la zone de notification rouvre sa fenêtre.
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.quit();
+
 const X_DISPLAY = process.env['DISPLAY'] || ':0';
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -128,6 +132,7 @@ async function micSourceFor(name: string): Promise<string> {
 }
 
 app.whenReady().then(async () => {
+  if (!firstInstance) return;
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     // Camera/microphone for the bubble, and the editor's full-screen preview; everything else is refused.
     callback(permission === 'media' || permission === 'fullscreen');
@@ -183,6 +188,14 @@ app.whenReady().then(async () => {
 
   const showHome = (): void => {
     if (!home.window.isDestroyed() && !home.window.isVisible()) home.window.show();
+  };
+
+  /** Fenêtre rappelée par l'utilisateur (icône de notification, appli relancée) ; jamais pendant un enregistrement. */
+  const openHome = (): void => {
+    if (starting || home.window.isDestroyed() || !uiForState(controller.state).homeVisible) return;
+    showHome();
+    if (home.window.isMinimized()) home.window.restore();
+    home.window.focus();
   };
 
   const onState = (s: RecState): void => {
@@ -335,6 +348,8 @@ app.whenReady().then(async () => {
     blur: () => control('blur'),
     stop: () => control('stop'),
     camera: () => control('camera'),
+    open: () => openHome(),
+    quit: () => app.quit(),
   });
   bar.onAction((b) => control(b));
   bubble.onCameraLost(() => {
@@ -592,16 +607,29 @@ app.whenReady().then(async () => {
       else shortcuts.resume(); // un refus éventuel est signalé à l'enregistrement des réglages
     },
   });
-  // Pendant un enregistrement ou un assemblage, fermer l'accueil le masque (l'appli continue) ;
-  // il réapparaît à la fin. Hors de ces moments (ou quand l'appli se ferme), il ferme l'appli.
+  // Fermer l'accueil le range dans la zone de notification (l'appli continue, « Quitter » la ferme) ; après un
+  // assemblage il réapparaît tout seul. Hors enregistrement, la bulle, la caméra et les cadres Blur s'effacent aussi.
+  let trayNoticeShown = false;
   home.window.on('close', (e) => {
-    if (quitting || (controller.state === 'idle' && !finalizing && !starting)) return;
+    if (quitting) return;
     e.preventDefault();
     home.window.hide();
+    if (starting || !uiForState(controller.state).homeVisible) return; // la caméra et les zones servent à l'enregistrement
+    bubble.setParked(true);
+    overlay.showFrames([]);
     if (controller.state === 'assembling' || finalizing) {
       notify('LoonyRec', t('notify.assemblyBackground'));
+    } else if (!trayNoticeShown) {
+      trayNoticeShown = true;
+      notify('LoonyRec', t('notify.inTray'));
     }
   });
+  home.window.on('show', () => {
+    bubble.setParked(false);
+    if (controller.state === 'idle' && !starting) overlay.showFrames(controller.zones);
+  });
+  app.on('second-instance', openHome);
+  tray.setState('idle', 0);
   home.window.on('closed', () => app.quit());
   // Raccourcis refusés : rappelés à chaque chargement de l'accueil (au démarrage notamment).
   home.window.webContents.on('did-finish-load', () => {

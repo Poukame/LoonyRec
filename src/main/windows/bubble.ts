@@ -22,6 +22,8 @@ export interface BubbleWindow {
   setConcealed(on: boolean): void;
   /** true : bulle masquée le temps de l'éditeur (la caméra reste choisie) ; false : elle revient si elle était affichée. */
   setSuspended(on: boolean): void;
+  /** true : LoonyRec rangé dans la zone de notification, bulle masquée et caméra libérée ; false : elles reviennent. */
+  setParked(on: boolean): void;
   /** Enregistrement en cours (compte à rebours compris, pause exclue) : la forme Détouré laisse alors passer les clics. */
   setRecording(active: boolean): void;
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
@@ -170,6 +172,7 @@ export function createBubbleWindow(
   let blurQuality: BlurQuality = isBlurQuality(initialQuality) ? initialQuality : BLUR_QUALITY_DEFAULT;
   let concealed = false;
   let recording = false;
+  let parked = false;
   let ignoringMouse = false;
   const lostListeners: (() => void)[] = [];
   let look = parseBubbleLook(initialLook);
@@ -232,7 +235,7 @@ export function createBubbleWindow(
   };
   const sendState = (): void => {
     if (win.isDestroyed()) return;
-    win.webContents.send(IPC.bubbleSetCamera, deviceId);
+    win.webContents.send(IPC.bubbleSetCamera, parked ? null : deviceId);
     win.webContents.send(IPC.bubbleSetBlur, blur);
     win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
     win.webContents.send(IPC.bubbleSetBlurQuality, blurQuality);
@@ -294,7 +297,7 @@ export function createBubbleWindow(
   });
   win.webContents.ipc.on(IPC.webcamLost, notifyLost);
   win.webContents.ipc.on(IPC.bubbleCameraReady, (_e, id: unknown) => {
-    if (typeof id === 'string') presence.ready(id);
+    if (typeof id === 'string' && !parked) presence.ready(id);
   });
 
   win.on('closed', () => {
@@ -306,6 +309,12 @@ export function createBubbleWindow(
     show: () => presence.show(),
     hide: () => presence.hide(),
     setSuspended: (on) => presence.setSuspended(on),
+    setParked(on) {
+      if (on === parked) return;
+      parked = on;
+      if (on) presence.lost(); // masquée ; « ready » la réaffichera une fois la caméra rouverte
+      sendState();
+    },
     setCamera(id) {
       deviceId = id;
       presence.setCamera(id);

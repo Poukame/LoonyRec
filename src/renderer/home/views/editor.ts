@@ -260,6 +260,9 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
   });
   // Released with the mouse: the keyboard goes back to the editor (Space, arrows…).
   volumeInput.addEventListener('pointerup', () => volumeInput.blur());
+  /** Window closed to the notification area or minimized: the video stops instead of playing unseen. */
+  const onVisibility = (): void => { if (document.hidden) player.pause(); };
+  document.addEventListener('visibilitychange', onVisibility);
 
   playBtn.addEventListener('click', togglePlay);
   splitBtn.addEventListener('click', doSplit);
@@ -433,6 +436,7 @@ export function mountEditor(root: HTMLElement, ctx: EditorCtx): EditorHandle {
       timeline.destroy();
       cancelAnimationFrame(raf);
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onVisibility);
       if (document.fullscreenElement === section) void document.exitFullscreen().catch(() => undefined);
       player.pause();
       video.removeAttribute('src');

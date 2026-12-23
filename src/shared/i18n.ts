@@ -187,6 +187,7 @@ const en = {
   'tray.stop': 'Stop',
   'tray.recording': 'recording',
   'tray.paused': 'paused',
+  'tray.open': 'Open LoonyRec',
 
   'overlay.banner': 'Draw the areas to blur',
   'overlay.clear': 'Clear all',
@@ -196,6 +197,7 @@ const en = {
 
   'display.n': 'Screen {n}',
   'notify.assemblyBackground': 'Assembly continues in the background: a notification will appear when it is done.',
+  'notify.inTray': 'LoonyRec keeps running in the notification area. To close it, use Quit in the menu of its icon.',
 
   'error.outputDirMissing': 'Output folder not found: {dir}',
   'error.outputDirReadOnly': 'Cannot write to the output folder: {dir}',
@@ -397,6 +399,7 @@ const fr: Catalog = {
   'tray.stop': 'Arrêter',
   'tray.recording': 'enregistrement',
   'tray.paused': 'en pause',
+  'tray.open': 'Ouvrir LoonyRec',
 
   'overlay.banner': 'Tracez les zones à flouter',
   'overlay.clear': 'Tout effacer',
@@ -406,6 +409,7 @@ const fr: Catalog = {
 
   'display.n': 'Écran {n}',
   'notify.assemblyBackground': 'L\'assemblage continue en arrière-plan : une notification s\'affichera à la fin.',
+  'notify.inTray': 'LoonyRec reste ouvert dans la zone de notification. Pour le fermer, choisissez Quitter dans le menu de son icône.',
 
   'error.outputDirMissing': 'Le dossier de sortie est introuvable : {dir}',
   'error.outputDirReadOnly': 'Impossible d\'écrire dans le dossier de sortie : {dir}',
@@ -604,6 +608,7 @@ const es: Catalog = {
   'tray.stop': 'Detener',
   'tray.recording': 'grabando',
   'tray.paused': 'en pausa',
+  'tray.open': 'Abrir LoonyRec',
 
   'overlay.banner': 'Dibuja las zonas que quieres desenfocar',
   'overlay.clear': 'Borrar todo',
@@ -613,6 +618,7 @@ const es: Catalog = {
 
   'display.n': 'Pantalla {n}',
   'notify.assemblyBackground': 'El montaje continúa en segundo plano: aparecerá una notificación al terminar.',
+  'notify.inTray': 'LoonyRec sigue abierto en el área de notificación. Para cerrarlo, elige Salir en el menú de su icono.',
 
   'error.outputDirMissing': 'No se encuentra la carpeta de salida: {dir}',
   'error.outputDirReadOnly': 'No se puede escribir en la carpeta de salida: {dir}',
