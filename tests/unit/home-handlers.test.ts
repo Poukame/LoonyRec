@@ -226,7 +226,7 @@ describe('home handlers : éditeur', () => {
   };
 
   test('editOpen relaie la réponse du processus principal', async () => {
-    expect(await editSetup().h.editOpen()).toEqual(info);
+    expect(await editSetup().h.editOpen(false)).toEqual(info);
   });
 
   test('editExport transmet les plages validées', async () => {

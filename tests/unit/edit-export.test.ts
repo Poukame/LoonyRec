@@ -134,4 +134,25 @@ describe('exportEdit', () => {
     await expect(exportEdit({ mainPath: '/o/b.mp4', webcamPath: null }, [{ clipId: 'zz', start: 0, end: 1 }], 'libx264', () => undefined, d)).rejects.toThrow();
     expect(d.run).not.toHaveBeenCalled();
   });
+
+  test('a piece played before an earlier one is read from its own input, just before the piece; the webcam follows', async () => {
+    const d = deps();
+    const moved = [{ clipId: 'rec', start: 5, end: 8 }, { clipId: 'rec', start: 2.5, end: 4 }];
+    await exportEdit({ mainPath: '/o/b.mp4', webcamPath: '/o/b_webcam.mp4' }, moved, 'libx264', () => undefined, d);
+    const [main, cam] = d.run.mock.calls.map((c) => c[0].join(' '));
+    expect(main).toContain('-i /o/b.mp4 -ss 1.5 -i /o/b.mp4');
+    expect(main).toContain('[1:v]trim=start=1:end=2.5');
+    expect(main).not.toContain('pad='); // the recording alone keeps its picture as it is
+    expect(cam).toContain('-i /o/b_webcam.mp4 -ss 1.5 -i /o/b_webcam.mp4');
+  });
+
+  test('standalone: written in the chosen folder at the size of the first video, no recording involved', async () => {
+    const d = deps({ probe: vi.fn(async (p: string) => (p === '/x/2.mp4' ? info(true, 1080, 1920) : info(true))) });
+    const src = { mainPath: '/o/none.mp4', webcamPath: null, standalone: true, clips: { a: '/x/1.mp4', b: '/x/2.mp4' } };
+    const r = await exportEdit(src, [{ clipId: 'b', start: 0, end: 3 }, { clipId: 'a', start: 0, end: 2 }], 'libx264', () => undefined, d, { name: 'Montage', volume: 100 });
+    expect(r).toEqual({ mainPath: '/o/Montage.mp4', webcamPath: null });
+    expect(d.run.mock.calls[0][0].join(' ')).toContain('pad=1080:1920');
+    expect(d.probe).not.toHaveBeenCalledWith('/o/none.mp4');
+    await expect(exportEdit(src, [{ clipId: 'rec', start: 0, end: 1 }], 'libx264', () => undefined, d)).rejects.toThrow();
+  });
 });

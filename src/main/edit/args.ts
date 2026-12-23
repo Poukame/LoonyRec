@@ -2,8 +2,8 @@ import { ffmpegHead, ffmpegTail, num } from '../assembly/args';
 import type { Range } from '../../shared/edit-model';
 import type { CaptureEncoder, Size } from '../../shared/types';
 
-/** One input file and the ranges to keep from it, in order. */
-export interface EditSource { path: string; hasAudio: boolean; ranges: Range[] }
+/** One input file and the ranges to keep from it, in order. `seek`: start reading there (seconds) instead of at the beginning. */
+export interface EditSource { path: string; hasAudio: boolean; ranges: Range[]; seek?: number }
 
 export interface EditInput {
   /** Inputs in timeline order. */
@@ -37,14 +37,15 @@ export function buildEditArgs(i: EditInput): string[] {
   if (total === 0) throw new Error('edit: no range to keep');
   const vaapi = i.encoder === 'h264_vaapi';
   const args = ffmpegHead(vaapi);
-  i.sources.forEach((s) => args.push('-i', s.path));
+  i.sources.forEach((s) => args.push(...(s.seek ? ['-ss', num(s.seek)] : []), '-i', s.path));
   const withAudio = i.sources.some((s) => s.hasAudio);
   const graph: string[] = [];
   const concatIn: string[] = [];
   let n = 0;
   i.sources.forEach((src, k) => {
+    const seek = src.seek ?? 0; // times restart from 0 where the reading starts
     for (const r of src.ranges) {
-      const span = `start=${num(r.start)}:end=${num(r.end)}`;
+      const span = `start=${num(r.start - seek)}:end=${num(r.end - seek)}`;
       graph.push(`[${k}:v]trim=${span},setpts=PTS-STARTPTS${i.size ? `,${fitTo(i.size)}` : ''}[v${n}]`);
       concatIn.push(`[v${n}]`);
       if (withAudio) {

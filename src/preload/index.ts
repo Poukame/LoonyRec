@@ -1,8 +1,8 @@
 // L'API `window.myloom` est exposée ici (tâches suivantes).
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Locale } from '../shared/i18n';
 import { IPC, type AppInfo, type OverlayView, type RendererReply, type RendererRequest } from '../shared/ipc';
-import type { AddedClipInfo, EditExportOptions, EditOpenInfo, SaveResult, WaveformData, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
+import type { AddClipsResult, EditExportOptions, EditOpenInfo, SaveResult, WaveformData, SettingsPatch, StartRequest, WindowInfo } from '../shared/home-model';
 import type { ClipRange } from '../shared/edit-model';
 import type { BarButton, BarView } from '../shared/recording-ui';
 import type { BlurQuality } from '../shared/blur';
@@ -95,10 +95,13 @@ const home = {
   discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),
   listUnfinished: (): Promise<UnfinishedSession[]> => invoke(IPC.homeListUnfinished),
   openFolder: (path: string): Promise<void> => invoke(IPC.homeOpenFolder, path),
-  editOpen: (): Promise<EditOpenInfo> => invoke(IPC.homeEditOpen),
+  editOpen: (standalone: boolean): Promise<EditOpenInfo> => invoke(IPC.homeEditOpen, standalone),
   editExport: (ranges: ClipRange[], options: EditExportOptions): Promise<void> => invoke(IPC.homeEditExport, ranges, options),
   editWaveform: (clipId: string): Promise<WaveformData | null> => invoke(IPC.homeEditWaveform, clipId),
-  editAddClip: (): Promise<AddedClipInfo | null> => invoke(IPC.homeEditAddClip),
+  editAddClips: (): Promise<AddClipsResult | null> => invoke(IPC.homeEditAddClips, null),
+  /** Files dropped on the editor (only the preload can tell their paths). */
+  editAddDropped: (files: File[]): Promise<AddClipsResult | null> =>
+    invoke(IPC.homeEditAddClips, files.map((f) => webUtils.getPathForFile(f)).filter((p) => p !== '')),
   editLayout: (on: boolean): Promise<void> => invoke(IPC.homeEditLayout, on),
   captureShortcuts: (on: boolean): Promise<void> => invoke(IPC.homeCaptureShortcuts, on),
   onState: (cb: (s: RecState) => void): void => subscribe(IPC.homeState, cb),

@@ -57,7 +57,7 @@ export const IPC = {
   /** Sound levels of the video open in the editor (null: it has no sound). */
   homeEditWaveform: 'home:edit-waveform',
   /** Editor: pick a video file to add to the timeline (null: the dialog was cancelled). */
-  homeEditAddClip: 'home:edit-add-clip',
+  homeEditAddClips: 'home:edit-add-clips',
   /** Editor opened (true: the window grows to give the preview room) or left (false: it gets its size back). */
   homeEditLayout: 'home:edit-layout',
   /** Saisie d'un raccourci (Réglages) : true suspend les raccourcis globaux de l'appli, false les rétablit. */

@@ -1,5 +1,5 @@
-/** A clip as the player sees it: where to load it from and how long it lasts on the timeline. */
-export interface PlayerClip { url: string; duration: number }
+/** A clip as the player sees it: the file, where the clip starts in it (default 0) and how long it lasts on the timeline. */
+export interface PlayerClip { url: string; duration: number; from?: number }
 
 export interface Player {
   /** Playhead on the whole timeline (seconds). */
@@ -32,7 +32,7 @@ export function createPlayer(video: HTMLVideoElement, initial: PlayerClip[], onP
   let clips = initial;
   let index = 0;                       // clip loaded in the element
   let loadedUrl = clips[0]?.url ?? ''; // the element starts on the first clip (its src is set by the caller)
-  let pending: number | null = null;   // local time to apply once the new source is loaded
+  let pending: number | null = null;   // time in the file to apply once the new source is loaded
   let playing = false;
 
   const offset = (i: number): number => clips.slice(0, i).reduce((sum, c) => sum + c.duration, 0);
@@ -44,7 +44,9 @@ export function createPlayer(video: HTMLVideoElement, initial: PlayerClip[], onP
     while (i < clips.length - 1 && t >= offset(i + 1)) i++;
     return i;
   };
-  const local = (): number => Math.min(pending ?? video.currentTime, clips[index]?.duration ?? 0);
+  const from = (i: number): number => clips[i]?.from ?? 0;
+  /** Time in the current clip. */
+  const local = (): number => Math.min(Math.max((pending ?? video.currentTime) - from(index), 0), clips[index]?.duration ?? 0);
 
   const setPlaying = (on: boolean): void => {
     if (playing === on) return;
@@ -64,12 +66,15 @@ export function createPlayer(video: HTMLVideoElement, initial: PlayerClip[], onP
     index = i;
     const url = clips[i].url;
     if (url === loadedUrl) {
-      pending = null;
-      video.currentTime = at;
+      // Still loading: the time is applied once it is ready.
+      if (pending !== null) { pending = from(i) + at; return; }
+      const stopped = video.ended; // the element stops by itself at the end of the file
+      video.currentTime = from(i) + at;
+      if (playing && stopped) playElement();
       return;
     }
     loadedUrl = url;
-    pending = at;
+    pending = from(i) + at;
     video.src = url;
   }
 
@@ -99,7 +104,7 @@ export function createPlayer(video: HTMLVideoElement, initial: PlayerClip[], onP
       if (!playing || pending !== null) return;
       const c = clips[index];
       if (!c) return;
-      if (video.ended || video.currentTime >= c.duration - END_SLACK) {
+      if (video.ended || video.currentTime >= from(index) + c.duration - END_SLACK) {
         if (index < clips.length - 1) this.seek(offset(index + 1));
         else this.pause();
       }

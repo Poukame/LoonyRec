@@ -4,7 +4,7 @@ import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
 import { RECORDING_CLIP, type ClipRange } from '../shared/edit-model';
-import { fileName, refusedShortcutsMessage, type AddedClipInfo, type EditExportOptions, type EditOpenInfo, type WaveformData } from '../shared/home-model';
+import { fileName, refusedShortcutsMessage, sortByName, type AddClipsResult, type EditExportOptions, type EditOpenInfo, type WaveformData } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
@@ -18,7 +18,7 @@ import { extractWaveform } from './edit/waveform';
 import { RecordingController, type RecordingConfig } from './recording/controller';
 import { alreadyBusy, bubbleConstraintFor, captureRectFor, parseStartRequest, startRefusal } from './recording/start-request';
 import { SessionStore } from './session/store';
-import { nextOutputBase, validateOutputDir } from './settings';
+import { nextOutputBase, outputBaseName, validateOutputDir } from './settings';
 import { createSettingsService, type SettingsService } from './settings-service';
 import { applyShortcuts, clearShortcuts, createShortcutKeeper, refusedShortcuts } from './shortcuts';
 import { detectEncoder } from './system/encoder';
@@ -176,7 +176,7 @@ app.whenReady().then(async () => {
   let elapsedMs = 0;
   let lastState: RecState = 'idle';
   let bubbleView: BubbleView = 'none';            // bulle caméra de l'enregistrement en cours (masquable)
-  let lastDone: { mainPath: string; webcamPath: string | null } | null = null; // the only video the editor may open
+  let lastDone: { mainPath: string; webcamPath: string | null } | null = null; // the only recording the editor may open
 
   /** Bulle de l'enregistrement : visible au départ, masquable depuis la barre ou le tray. */
   const setBubbleView = (v: BubbleView): void => {
@@ -446,11 +446,14 @@ app.whenReady().then(async () => {
   }
 
   // --- Editor: preview and export of the video just recorded ------------------
-  /** Videos added in the editor (id → file), chosen through the file dialog only; forgotten with the next video. */
+  /** Videos added in the editor (id → file), chosen in the file dialog or dropped by the user; forgotten with the next video. */
   const addedClips = new Map<string, { path: string; durationSec: number }>();
   let clipSeq = 0;
   /** Length of the recording open in the editor (known once editOpen probed it). */
   let recordingDuration: number | null = null;
+
+  /** Standalone editor open (no recording): where its export goes and under which name by default. */
+  let standalone: { outputDir: string; name: string } | null = null;
 
   /** File behind a clip id (the recording or an added video), null when unknown. */
   const clipPath = (id: string): string | null =>
@@ -465,7 +468,16 @@ app.whenReady().then(async () => {
     return path ? serveVideo(path, req.headers.get('range')) : new Response('not found', { status: 404 });
   });
 
-  async function editOpen(): Promise<EditOpenInfo> {
+  async function editOpen(alone: boolean): Promise<EditOpenInfo> {
+    if (alone) {
+      const { outputDir } = await settingsService.get();
+      const free = await editedPaths(join(outputDir, 'x.mp4'), null, exists, `${outputBaseName(new Date())}_edited`);
+      const name = fileName(free.main).replace(/\.mp4$/, '');
+      addedClips.clear();
+      standalone = { outputDir, name };
+      return { mediaUrl: null, durationSec: 0, hasWebcam: false, suggestedName: name };
+    }
+    standalone = null;
     const src = lastDone;
     if (!src) throw new Error(t('error.noEditVideo'));
     const info = await probeMedia(src.mainPath).catch(() => { throw new Error(t('error.noEditVideo')); });
@@ -477,27 +489,37 @@ app.whenReady().then(async () => {
     };
   }
 
-  /** Asks for a video to add to the timeline; refuses a file without a picture or a length. */
-  async function editAddClip(): Promise<AddedClipInfo | null> {
-    if (!lastDone) throw new Error(t('error.noEditVideo'));
-    const r = await dialog.showOpenDialog(home.window, {
-      title: t('editor.addClipTitle'),
-      properties: ['openFile'],
-      filters: [{ name: t('editor.videoFiles'), extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv'] }],
-    });
-    const path = r.canceled ? undefined : r.filePaths[0];
-    if (!path) return null;
-    const name = fileName(path);
-    const info = await probeMedia(path).catch(() => null);
-    if (!info || !info.hasVideo || !(info.durationSec > 0)) throw new Error(t('error.clipUnreadable', { name }));
-    const id = `c${++clipSeq}`;
-    addedClips.set(id, { path, durationSec: info.durationSec });
-    return { id, name, durationSec: info.durationSec, hasAudio: info.hasAudio, mediaUrl: `${MEDIA_SCHEME}://clip/${id}` };
+  /** Adds videos to the timeline (asked for when `given` is null), sorted by name; a file without a picture or a length is reported. */
+  async function editAddClips(given: string[] | null): Promise<AddClipsResult | null> {
+    if (!standalone && !lastDone) throw new Error(t('error.noEditVideo'));
+    let paths = given;
+    if (!paths) {
+      const r = await dialog.showOpenDialog(home.window, {
+        title: t('editor.addClipTitle'),
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: t('editor.videoFiles'), extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv'] }],
+      });
+      if (r.canceled) return null;
+      paths = r.filePaths;
+    }
+    const result: AddClipsResult = { clips: [], failed: [] };
+    for (const path of sortByName(paths)) {
+      const name = fileName(path);
+      const info = await probeMedia(path).catch(() => null);
+      if (!info || !info.hasVideo || !(info.durationSec > 0)) {
+        result.failed.push(name);
+        continue;
+      }
+      const id = `c${++clipSeq}`;
+      addedClips.set(id, { path, durationSec: info.durationSec });
+      result.clips.push({ id, name, durationSec: info.durationSec, hasAudio: info.hasAudio, mediaUrl: `${MEDIA_SCHEME}://clip/${id}` });
+    }
+    return result;
   }
 
   function editClipDurations(): Record<string, number> {
     const out: Record<string, number> = {};
-    if (lastDone && recordingDuration !== null) out[RECORDING_CLIP] = recordingDuration;
+    if (!standalone && lastDone && recordingDuration !== null) out[RECORDING_CLIP] = recordingDuration;
     for (const [id, c] of addedClips) out[id] = c.durationSec;
     return out;
   }
@@ -523,10 +545,16 @@ app.whenReady().then(async () => {
   }
 
   /** Writes the edited copy; behaves like finalizeSession (progress view, done event, error banner, killed on quit). */
-  async function exportEdited(ranges: ClipRange[], options: EditExportOptions): Promise<void> {
-    const src = lastDone;
+  async function exportEdited(ranges: ClipRange[], chosen: EditExportOptions): Promise<void> {
+    const alone = standalone;
+    const src = alone ? { mainPath: join(alone.outputDir, `${alone.name}.mp4`), webcamPath: null, standalone: true } : lastDone;
     if (!src) throw new Error(t('error.noEditVideo'));
     if (starting || finalizing || controller.state !== 'idle') throw new Error(alreadyBusy());
+    const options = alone ? { ...chosen, name: chosen.name ?? alone.name } : chosen;
+    if (alone) {
+      const problem = await validateOutputDir(alone.outputDir);
+      if (problem) throw new Error(problem);
+    }
     finalizing = EDIT_JOB;
     home.events.state('assembling');
     const job = { abort: new AbortController(), parts: [] as string[] };
@@ -600,7 +628,7 @@ app.whenReady().then(async () => {
     editOpen,
     editExport: exportEdited,
     editWaveform,
-    editAddClip,
+    editAddClips,
     editClipDurations,
     captureShortcuts: (on) => {
       if (on) shortcuts.suspend();

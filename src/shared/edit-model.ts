@@ -6,9 +6,15 @@
 
 export interface Range { start: number; end: number }
 
-/** One video of the timeline: the recording, or a video the user added before or after it. */
+/**
+ * A stretch of one video on the timeline: the recording, or a video the user added. A video whose pieces were
+ * moved apart is several clips with the same id; stretches that follow each other in the video are always one clip.
+ */
 export interface Clip {
+  /** Id of the video (shared by all its clips). */
   id: string;
+  /** Where the stretch starts in the video (absent: at its beginning). */
+  from?: number;
   duration: number;
   source: 'recording' | 'added';
   /** File name shown in the timeline (empty for the recording). */
@@ -45,6 +51,11 @@ export function initialEdit(duration: number): EditState {
     duration, clips: [{ id: RECORDING_CLIP, duration, source: 'recording', name: '' }],
     cuts: [], removed: [], trimStart: 0, trimEnd: duration,
   };
+}
+
+/** Empty timeline of the standalone editor: videos are added with insertClips. */
+export function emptyEdit(): EditState {
+  return { duration: 0, clips: [], cuts: [], removed: [], trimStart: 0, trimEnd: 0 };
 }
 
 /** Start time of each clip, plus the end of the timeline. */
@@ -140,13 +151,12 @@ export function keptDuration(s: EditState): number {
 export function canExport(s: EditState): boolean {
   const kept = rangesByClip(s);
   if (kept.length === 0) return false;
-  const rec = s.clips.find((c) => c.id === RECORDING_CLIP);
-  const whole = kept.length === 1 && kept[0].clipId === RECORDING_CLIP && kept[0].start < EPS
-    && rec !== undefined && rec.duration - kept[0].end < EPS;
+  const recorded = s.clips.filter((c) => c.id === RECORDING_CLIP).reduce((sum, c) => sum + c.duration, 0);
+  const whole = kept.length === 1 && kept[0].clipId === RECORDING_CLIP && kept[0].start < EPS && recorded - kept[0].end < EPS;
   return !whole;
 }
 
-/** Clip under `t` (at an edge, the later clip; at the very end, the last one), with its index and start time. */
+/** Clip under `t` (at an edge, the later clip; at the very end, the last one), with its index and start time. The timeline must not be empty. */
 export function clipAt(s: EditState, t: number): { clip: Clip; index: number; offset: number } {
   const off = clipOffsets(s);
   let index = 0;
@@ -154,7 +164,7 @@ export function clipAt(s: EditState, t: number): { clip: Clip; index: number; of
   return { clip: s.clips[index], index, offset: off[index] };
 }
 
-/** Kept ranges cut at clip edges, in each clip's own time (slivers under MIN_PIECE dropped). */
+/** Kept ranges cut at clip edges, in timeline order and in each video's own time (slivers under MIN_PIECE dropped). */
 export function rangesByClip(s: EditState): ClipRange[] {
   const off = clipOffsets(s);
   const out: ClipRange[] = [];
@@ -162,7 +172,8 @@ export function rangesByClip(s: EditState): ClipRange[] {
     s.clips.forEach((c, i) => {
       const start = Math.max(r.start, off[i]);
       const end = Math.min(r.end, off[i + 1]);
-      if (end - start >= MIN_PIECE - EPS) out.push({ clipId: c.id, start: start - off[i], end: end - off[i] });
+      const shift = (c.from ?? 0) - off[i];
+      if (end - start >= MIN_PIECE - EPS) out.push({ clipId: c.id, start: start + shift, end: end + shift });
     });
   }
   return out;
@@ -209,23 +220,73 @@ export function insertClip(state: EditState, clip: Clip, at: 'start' | 'end'): E
   };
 }
 
-/** Takes an added clip out of the timeline, with its split points and removed pieces. The recording stays. */
-export function removeClip(state: EditState, id: string): EditState {
-  const k = state.clips.findIndex((c) => c.id === id);
-  if (k < 0 || state.clips[k].source === 'recording') return state;
+/** Adds several clips at once at the start or the end, in the given order. */
+export function insertClips(state: EditState, clips: Clip[], at: 'start' | 'end'): EditState {
+  return (at === 'end' ? clips : [...clips].reverse()).reduce((s, c) => insertClip(s, c, at), state);
+}
+
+/** A piece on its own: the part of a video it shows. */
+interface Segment { clip: Clip; from: number; duration: number; removed: boolean }
+
+/** Every piece of a state without trim (see bakeTrim), in timeline order. */
+function segments(s: EditState): Segment[] {
+  return pieces(s).map((p) => {
+    const { clip, offset } = clipAt(s, (p.start + p.end) / 2);
+    return { clip, from: (clip.from ?? 0) + p.start - offset, duration: p.end - p.start, removed: p.removed };
+  });
+}
+
+/** Timeline made of these pieces. Pieces that follow each other in the same video share a clip, with a movable cut between them. */
+function fromSegments(segs: Segment[]): EditState {
+  const clips: Clip[] = [];
+  const cuts: number[] = [];
+  let at = 0;
+  let videoEnd = 0; // where the last piece stops in its video
+  for (const g of segs) {
+    const last = clips[clips.length - 1];
+    if (last?.id === g.clip.id && Math.abs(videoEnd - g.from) < EPS) {
+      cuts.push(at);
+      last.duration += g.duration;
+    } else {
+      const { id, source, name } = g.clip;
+      clips.push({ id, duration: g.duration, source, name, ...(g.from > EPS ? { from: g.from } : {}) });
+    }
+    at += g.duration;
+    videoEnd = g.from + g.duration;
+  }
+  const duration = clips.reduce((sum, c) => sum + c.duration, 0);
+  return { duration, clips, cuts, removed: segs.flatMap((g, i) => (g.removed ? [i] : [])), trimStart: 0, trimEnd: duration };
+}
+
+/**
+ * Moves the piece `index` in front of the `to`-th visible piece (`to` = their number: to the end).
+ * Gives the new state (the same object when nothing moves) and where the piece now starts.
+ */
+export function movePiece(state: EditState, index: number, to: number): { state: EditState; start: number } {
+  const shown = pieces(state);
+  const n = shown.findIndex((p) => p.index === index);
+  if (n < 0 || !Number.isInteger(to) || to < 0 || to > shown.length || to === n || to === n + 1) {
+    return { state, start: shown[n]?.start ?? 0 };
+  }
+  // The trim becomes removed pieces: find the piece and the place it goes to among all of them, by time.
   const s = bakeTrim(state);
-  const off = clipOffsets(s);
-  const [from, to] = [off[k], off[k + 1]];
-  const d = to - from;
-  const inClip = pieces(s).filter((p) => p.start >= from - EPS && p.end <= to + EPS).map((p) => p.index);
-  const first = inClip[0];
-  const removed = s.removed
-    .filter((j) => !inClip.includes(j))
-    .map((j) => (j > first ? j - inClip.length : j));
-  // Split points never sit on a clip edge (split refuses them, bakeTrim snaps to the edge).
-  const cuts = s.cuts.filter((c) => c < from - EPS || c > to + EPS).map((c) => (c > to ? c - d : c));
-  const duration = s.duration - d;
-  return { ...s, duration, clips: s.clips.filter((_, i) => i !== k), cuts, removed, trimStart: 0, trimEnd: duration };
+  const all = pieces(s);
+  const mid = (shown[n].start + shown[n].end) / 2;
+  const src = all.findIndex((p) => mid >= p.start && mid < p.end);
+  const target = to < shown.length ? shown[to].start : shown[shown.length - 1].end;
+  const edges = [...all.map((p) => p.start), s.duration];
+  const slot = edges.reduce((best, e, i) => (Math.abs(e - target) < Math.abs(edges[best] - target) ? i : best), 0);
+  const segs = segments(s);
+  const [moved] = segs.splice(src, 1);
+  const dest = slot > src ? slot - 1 : slot;
+  segs.splice(dest, 0, moved);
+  return { state: fromSegments(segs), start: segs.slice(0, dest).reduce((sum, g) => sum + g.duration, 0) };
+}
+
+/** Takes an added video out of the timeline: all its pieces, wherever they were moved. The recording stays. */
+export function removeClip(state: EditState, id: string): EditState {
+  if (!state.clips.some((c) => c.id === id && c.source !== 'recording')) return state;
+  return fromSegments(segments(bakeTrim(state)).filter((g) => g.clip.id !== id));
 }
 
 /** Where playback should be at time `t`: `t` itself in a kept range, else the start of the next one, null after the last. */

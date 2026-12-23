@@ -101,4 +101,44 @@ describe('export of an edited video (real ffmpeg)', () => {
     expect(peak(louder.mainPath)).toBeLessThan(-0.3);
     expect(peak((await run(0, 'Muet')).mainPath)).toBeLessThan(-80);
   }, T);
+
+  test('moved pieces play in their new order: picture and sound', async () => {
+    const parts = ['red', 'lime', 'blue'].map((c, i) => {
+      const p = join(dir, `${c}.mp4`);
+      execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=${c}:s=320x240:r=30`,
+        '-f', 'lavfi', '-i', `sine=frequency=${400 * (i + 1)}:sample_rate=48000`, '-t', '4', '-c:v', 'libx264', '-preset', 'ultrafast',
+        '-pix_fmt', 'yuv420p', '-g', '300', '-c:a', 'aac', p]);
+      return p;
+    });
+    const alone = { mainPath: join(dir, 'none.mp4'), webcamPath: null, standalone: true };
+    const all = await exportEdit({ ...alone, clips: { r: parts[0], g: parts[1], b: parts[2] } },
+      ['r', 'g', 'b'].map((clipId) => ({ clipId, start: 0, end: 4 })), 'libx264', () => undefined, {}, { name: 'rvb' });
+    // Mean colour of the picture at `t`.
+    const colour = (p: string, t: number): string => {
+      const o = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', String(t), '-i', p, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+      return ['r', 'g', 'b'][[...o.subarray(0, 3)].reduce((best, v, i, a) => (v > a[best] ? i : best), 0)];
+    };
+    // Loudness of the tone `f` between `t` and `t + 1`.
+    const tone = (p: string, t: number, f: number): number => {
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-ss', String(t), '-t', '1', '-i', p, '-af', `bandpass=f=${f}:w=40,bandpass=f=${f}:w=40,volumedetect`, '-vn', '-f', 'null', '-'], { encoding: 'utf8' });
+      return Number(/mean_volume: (-?[\d.]+) dB/.exec(r.stderr)?.[1]);
+    };
+    // One file, played: blue, the end of red, green (cut exactly on the colour changes).
+    const out = await exportEdit({ mainPath: all.mainPath, webcamPath: null },
+      [{ clipId: 'rec', start: 8, end: 12 }, { clipId: 'rec', start: 2, end: 4 }, { clipId: 'rec', start: 4, end: 8 }], 'libx264', () => undefined);
+    expect([0.05, 3.9, 4.05, 5.9, 6.05, 9.9].map((t) => colour(out.mainPath, t))).toEqual(['b', 'b', 'r', 'r', 'g', 'g']);
+    expect(tone(out.mainPath, 1, 1200)).toBeGreaterThan(tone(out.mainPath, 1, 400) + 15);
+    expect(tone(out.mainPath, 4.5, 400)).toBeGreaterThan(tone(out.mainPath, 4.5, 1200) + 15);
+    expect(tone(out.mainPath, 7, 800)).toBeGreaterThan(tone(out.mainPath, 7, 400) + 15);
+    const info = await probeMedia(out.mainPath);
+    expect(info.durationSec).toBeCloseTo(10, 0);
+  }, T);
+
+  test('a phone video stored on its side counts as upright', async () => {
+    const flat = join(dir, 'flat.mp4');
+    const phone = join(dir, 'phone.mp4');
+    makeClip(flat, true);
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-display_rotation', '90', '-i', flat, '-c', 'copy', phone]);
+    expect(await probeMedia(phone)).toMatchObject({ width: 240, height: 320 });
+  }, T);
 });

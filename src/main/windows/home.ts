@@ -6,7 +6,7 @@ import { BLUR_QUALITY_DEFAULT, clampBlurStrength, isBlurQuality } from '../../sh
 import { parseBubbleLook } from '../../shared/bubble-look';
 import { t } from '../../shared/i18n';
 import type { ClipRange } from '../../shared/edit-model';
-import { shortcutTaken, validateClipRanges, validateExportOptions, type AddedClipInfo, type EditExportOptions, type EditOpenInfo, type SaveResult, type WaveformData, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
+import { shortcutTaken, validateClipRanges, validateExportOptions, type AddClipsResult, type EditExportOptions, type EditOpenInfo, type SaveResult, type WaveformData, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
 import type { DisplayInfo, Rect, RecState, Settings, Shortcuts } from '../../shared/types';
 import type { SessionJournal, SessionStore } from '../session/store';
 import { alreadyBusy } from '../recording/start-request';
@@ -43,14 +43,14 @@ export interface HomeDeps {
   finalizeSession(id: string): Promise<void>;
   /** A recording, an assembly or an export is running (or about to): nothing else may start. */
   busy(): boolean;
-  /** The video just recorded, ready for the editor (rejects when there is none). */
-  editOpen(): Promise<EditOpenInfo>;
+  /** The video just recorded, ready for the editor (rejects when there is none); `standalone`: an empty editor instead. */
+  editOpen(standalone: boolean): Promise<EditOpenInfo>;
   /** Exports the ranges to keep of the timeline's clips; reports progress and the result through the home events. */
   editExport(ranges: ClipRange[], options: EditExportOptions): Promise<void>;
   /** Sound levels of a clip for the waveform (null: it has no sound). */
   editWaveform(clipId: string): Promise<WaveformData | null>;
-  /** Asks for a video file to add to the timeline (null: cancelled). */
-  editAddClip(): Promise<AddedClipInfo | null>;
+  /** Adds these video files to the timeline, or asks for them when `paths` is null (null: cancelled). */
+  editAddClips(paths: string[] | null): Promise<AddClipsResult | null>;
   /** Length of every clip the editor may export (the recording and the added videos), by id. */
   editClipDurations(): Record<string, number>;
   /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
@@ -126,9 +126,10 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     },
     listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
-    editOpen: (): Promise<EditOpenInfo> => deps.editOpen(),
+    editOpen: (standalone: unknown): Promise<EditOpenInfo> => deps.editOpen(standalone === true),
     editWaveform: (clipId: unknown): Promise<WaveformData | null> => deps.editWaveform(String(clipId)),
-    editAddClip: (): Promise<AddedClipInfo | null> => deps.editAddClip(),
+    editAddClips: (paths: unknown): Promise<AddClipsResult | null> =>
+      deps.editAddClips(Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string' && p.startsWith('/')) : null),
     async editExport(raw: unknown, options: unknown): Promise<void> {
       if (deps.busy()) throw new Error(alreadyBusy());
       await deps.editExport(validateClipRanges(raw, deps.editClipDurations()), validateExportOptions(options));
@@ -242,10 +243,10 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeDiscardSession, (_e, id: string) => h.discardSession(id));
   ipc.handle(IPC.homeListUnfinished, () => h.listUnfinished());
   ipc.handle(IPC.homeOpenFolder, (_e, p: string) => h.openFolder(p));
-  ipc.handle(IPC.homeEditOpen, () => h.editOpen());
+  ipc.handle(IPC.homeEditOpen, (_e, standalone: unknown) => h.editOpen(standalone));
   ipc.handle(IPC.homeEditExport, (_e, ranges: unknown, options: unknown) => h.editExport(ranges, options));
   ipc.handle(IPC.homeEditWaveform, (_e, clipId: unknown) => h.editWaveform(clipId));
-  ipc.handle(IPC.homeEditAddClip, () => h.editAddClip());
+  ipc.handle(IPC.homeEditAddClips, (_e, paths: unknown) => h.editAddClips(paths));
   ipc.handle(IPC.homeCaptureShortcuts, (_e, on: boolean) => h.captureShortcuts(on));
   // The editor grows the window for its preview and gives the old size back on leaving
   // (a window the user maximized or put in full screen is left alone).

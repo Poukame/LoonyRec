@@ -6,6 +6,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
 .view { padding: 20px; display: flex; flex-direction: column; gap: 14px; min-height: 100vh; }
+/* Forms stay readable in a maximized window: a centred column (the editor uses the whole width). */
+.view:not(.editor), #app > .banner { width: 100%; max-width: 640px; margin-inline: auto; }
 .view.center { align-items: center; justify-content: center; text-align: center; }
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 13px; margin: 8px 0 0; color: var(--muted); font-weight: 600; }
@@ -99,6 +101,12 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .track .piece.added { background: #3f8f86; }
 .track .piece.added.current:not(.removed) { background: #5bb5aa; }
 .track .piece.removed { background: repeating-linear-gradient(45deg, #3a3d48, #3a3d48 6px, #2b2d36 6px, #2b2d36 12px); }
+.track .piece-name { display: block; padding: 0 8px; line-height: 42px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+/* Several pieces: each can be picked up and dropped elsewhere. */
+.layer.movable .piece { cursor: grab; }
+.layer.dragging .piece { opacity: 0.45; }
+.layer.dragging .piece.held { opacity: 0.9; z-index: 1; cursor: grabbing; box-shadow: 0 0 0 2px #fff inset; }
+.drop-mark { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffd166; pointer-events: none; z-index: 3; }
 .track .shade { background: rgba(10, 10, 14, 0.72); }
 .playhead { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
 .handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; background: #fff; border-radius: 4px; cursor: ew-resize; opacity: 0.9; }
@@ -135,3 +143,9 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .volume .volume-level { font-family: ui-monospace, monospace; font-size: 12px; min-width: 36px; }
 .output-name { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; }
 .output-name input { flex: 1; min-width: 80px; max-width: 460px; }
+
+/* Empty standalone editor, and files held over the editor. */
+.drop-zone { flex: 1 1 0; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 2px dashed var(--line); border-radius: 12px; background: var(--panel); text-align: center; }
+.drop-zone p { margin: 0; font-size: 16px; }
+.editor.dropping .drop-zone { border-color: var(--accent-hi); }
+.editor.dropping { outline: 2px dashed var(--accent-hi); outline-offset: -6px; }

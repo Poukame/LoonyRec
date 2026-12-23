@@ -14,6 +14,8 @@ type HomeApi = Window['myloom']['home'];
 export interface SetupPick { windowXid: number | null; zone: Rect | null }
 export interface SetupCtx {
   api: HomeApi; recState(): RecState; openSettings(): void;
+  /** Opens the editor without a recording. */
+  openEditor(): void;
   pick: SetupPick;
   /** Raccourci « démarrer » reçu avant l'affichage de cette vue : démarrer dès que le formulaire est prêt. */
   autoStart?: boolean;
@@ -309,6 +311,7 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       el('div', { class: 'group' }, el('span', { class: 'label' }, t('setup.mode')), modeRow, sub),
       el('div', { class: 'group' }, blurBtn),
       el('div', { class: 'footer' }, start,
+        el('button', { type: 'button', class: 'secondary', title: t('setup.editorHint'), on: { click: ctx.openEditor } }, t('setup.editor')),
         el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, t('setup.settings'))));
     const windowsReady = settings.last.mode === 'window' ? loadWindows() : Promise.resolve();
 

@@ -50,7 +50,7 @@ const RULER = { minor: '#4a4d5a', major: '#9096a6', text: '#9096a6' };
 
 /** Waveform, time ruler, overview and zoom of the editor's timeline. */
 export function createTimeline(ctx: TimelineCtx): TimelineView {
-  const D = (): number => ctx.duration();
+  const D = (): number => ctx.duration() || 1; // empty timeline (hidden): any length will do
   let zoom = ZOOM_MIN;
   let data: WaveformData | null = null;
 

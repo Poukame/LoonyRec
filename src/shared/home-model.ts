@@ -149,7 +149,8 @@ export function fileName(p: string): string {
 
 /** What the editor needs to show the video that was just recorded. */
 export interface EditOpenInfo {
-  mediaUrl: string;
+  /** null: standalone editor, which opens empty (videos are added to it). */
+  mediaUrl: string | null;
   durationSec: number;
   hasWebcam: boolean;
   /** Name the exported file gets unless the user types another one (without `.mp4`). */
@@ -194,6 +195,15 @@ export function validateExportOptions(raw: unknown): EditExportOptions {
 /** A video added in the editor (its path stays in the main process; the renderer only knows its id). */
 export interface AddedClipInfo { id: string; name: string; durationSec: number; hasAudio: boolean; mediaUrl: string }
 
+/** Videos added in one go, in order, and the names of the files that could not be used. */
+export interface AddClipsResult { clips: AddedClipInfo[]; failed: string[] }
+
+/** Paths sorted by file name the way people number them: `clip 2` before `clip 10`. */
+export function sortByName(paths: string[]): string[] {
+  const order = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  return [...paths].sort((a, b) => order.compare(fileName(a), fileName(b)));
+}
+
 /** Sound level of the video for the editor's waveform: one byte (0 = silence, 255 = full scale) per 1/peaksPerSec s. */
 export interface WaveformData { peaksPerSec: number; peaks: Uint8Array }
 
@@ -215,20 +225,24 @@ export function validateRanges(raw: unknown, duration: number): Range[] {
 }
 
 /**
- * Ranges to keep over several clips, sent by the editor: each clip known (`durations`: clip id → length),
- * the ranges of one clip in a single run and valid for that clip (see validateRanges). Anything else throws.
+ * Ranges to keep over several clips, sent by the editor in the order they play (pieces can be moved, so a clip may
+ * come back later or play out of order): each clip known (`durations`: clip id → length), the ranges of one clip
+ * valid for it and not overlapping (see validateRanges). Anything else throws.
  */
 export function validateClipRanges(raw: unknown, durations: Record<string, number>): ClipRange[] {
   const invalid = (): Error => new Error(t('error.invalidRanges'));
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 1000) throw invalid();
-  const runs: Array<{ clipId: string; ranges: unknown[] }> = [];
-  for (const r of raw as unknown[]) {
-    const clipId = typeof r === 'object' && r !== null ? (r as Record<string, unknown>)['clipId'] : undefined;
+  const byClip = new Map<string, Array<{ at: number; range: Record<string, unknown> }>>();
+  (raw as unknown[]).forEach((r, at) => {
+    const range = (typeof r === 'object' && r !== null ? r : {}) as Record<string, unknown>;
+    const clipId = range['clipId'];
     if (typeof clipId !== 'string' || !Object.hasOwn(durations, clipId)) throw invalid();
-    const last = runs[runs.length - 1];
-    if (last?.clipId === clipId) last.ranges.push(r);
-    else if (runs.some((x) => x.clipId === clipId)) throw invalid();
-    else runs.push({ clipId, ranges: [r] });
+    byClip.set(clipId, [...(byClip.get(clipId) ?? []), { at, range }]);
+  });
+  const out: ClipRange[] = [];
+  for (const [clipId, list] of byClip) {
+    const sorted = [...list].sort((a, b) => Number(a.range['start']) - Number(b.range['start']));
+    validateRanges(sorted.map((x) => x.range), durations[clipId]).forEach((r, i) => { out[sorted[i].at] = { clipId, ...r }; });
   }
-  return runs.flatMap((run) => validateRanges(run.ranges, durations[run.clipId]).map((r) => ({ clipId: run.clipId, ...r })));
+  return out;
 }

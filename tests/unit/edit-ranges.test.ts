@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { validateClipRanges, validateRanges } from '../../src/shared/home-model';
+import { sortByName, validateClipRanges, validateRanges } from '../../src/shared/home-model';
 
 describe('validateRanges', () => {
   test('accepts ordered, non-overlapping ranges inside the video', () => {
@@ -34,7 +34,7 @@ describe('validateRanges', () => {
 describe('validateClipRanges', () => {
   const durations = { rec: 10, a: 4 };
 
-  test('accepts ranges of known clips, each clip in one run, checked against its own length', () => {
+  test('accepts ranges of known clips, in playing order, checked against its own length', () => {
     const raw = [{ clipId: 'a', start: 0, end: 4 }, { clipId: 'rec', start: 0, end: 3 }, { clipId: 'rec', start: 5, end: 10 }];
     expect(validateClipRanges(raw, durations)).toEqual(raw);
   });
@@ -43,9 +43,19 @@ describe('validateClipRanges', () => {
     ['an unknown clip', [{ clipId: 'zz', start: 0, end: 1 }]],
     ['no clip id', [{ start: 0, end: 1 }]],
     ['a range past the clip', [{ clipId: 'a', start: 0, end: 5 }]],
-    ['a clip split in two runs', [{ clipId: 'rec', start: 0, end: 1 }, { clipId: 'a', start: 0, end: 1 }, { clipId: 'rec', start: 2, end: 3 }]],
+    ['overlapping ranges of a clip that comes back', [{ clipId: 'rec', start: 0, end: 2 }, { clipId: 'a', start: 0, end: 1 }, { clipId: 'rec', start: 1, end: 3 }]],
     ['an empty list', []],
   ])('refuses %s', (_name, raw) => {
     expect(() => validateClipRanges(raw, durations)).toThrow('pas valides');
+  });
+});
+
+describe('moved pieces', () => {
+  test('a clip may come back and play out of order; the order is kept', () => {
+    const raw = [{ clipId: 'rec', start: 5, end: 8 }, { clipId: 'a', start: 0, end: 1 }, { clipId: 'rec', start: 2, end: 5 }, { clipId: 'rec', start: 0, end: 1 }];
+    expect(validateClipRanges(raw, { rec: 10, a: 4 })).toEqual(raw);
+  });
+  test('files are sorted by name, numbers in counting order', () => {
+    expect(sortByName(['/z/clip 10.mp4', '/a/Clip 2.mp4', '/b/clip 1.mp4'])).toEqual(['/b/clip 1.mp4', '/a/Clip 2.mp4', '/z/clip 10.mp4']);
   });
 });

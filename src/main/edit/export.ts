@@ -58,7 +58,11 @@ export async function editedPaths(
 }
 
 /** The recording, its webcam file, and the videos added in the editor (clip id → path). */
-export interface EditSourceFiles { mainPath: string; webcamPath: string | null; clips?: Record<string, string> }
+export interface EditSourceFiles {
+  mainPath: string; webcamPath: string | null; clips?: Record<string, string>;
+  /** Standalone editor: there is no recording, `mainPath` only says in which folder to write (it is never read). */
+  standalone?: boolean;
+}
 
 interface Job { part: string; ranges: ClipRange[]; totalSec: number; isWebcam: boolean }
 
@@ -81,7 +85,7 @@ export async function exportEdit(
 ): Promise<{ mainPath: string; webcamPath: string | null }> {
   if (ranges.length === 0) throw new Error('edit: nothing to export');
   const pathOf = (id: string): string => {
-    const p = id === RECORDING_CLIP ? src.mainPath : src.clips?.[id];
+    const p = id !== RECORDING_CLIP ? src.clips?.[id] : src.standalone ? undefined : src.mainPath;
     if (!p) throw new Error(`edit: unknown clip ${id}`);
     return p;
   };
@@ -96,23 +100,30 @@ export async function exportEdit(
   const wMain = jobs.length > 1 ? MAIN_WEIGHT_WITH_WEBCAM : 1;
   let software = false;
 
-  /** Inputs of a job: consecutive ranges of the same clip share one input. */
+  /**
+   * Inputs of a job: ranges of a clip that follow each other in it share one input. A piece moved elsewhere gets an
+   * input of its own, read from just before the piece: with one input ffmpeg would keep in memory every decoded
+   * image between a late piece and an earlier one played after it.
+   */
   const sourcesOf = async (job: Job): Promise<{ sources: EditSource[]; size: Size | null }> => {
     const sources: Array<EditSource & { width: number | null; height: number | null }> = [];
-    let last: string | null = null;
+    const used = new Set<string>();
+    let last: ClipRange | null = null;
     for (const r of job.ranges) {
-      if (r.clipId !== last) {
+      if (r.clipId !== last?.clipId || r.start < last.end - 1e-6) {
         const path = job.isWebcam ? webcamPath! : pathOf(r.clipId);
         const info = await d.probe(path);
-        sources.push({ path, hasAudio: info.hasAudio, ranges: [], width: info.width, height: info.height });
-        last = r.clipId;
+        const seek = used.has(path) ? Math.max(0, r.start - 1) : 0;
+        used.add(path);
+        sources.push({ path, hasAudio: info.hasAudio, ranges: [], ...(seek > 0 ? { seek } : {}), width: info.width, height: info.height });
       }
+      last = r;
       sources[sources.length - 1].ranges.push({ start: r.start, end: r.end });
     }
     // The recording (or its webcam file) alone is kept as it is; anything else is fitted to the recording's size.
-    if (sources.length === 1 && (job.isWebcam || job.ranges[0].clipId === RECORDING_CLIP)) return { sources, size: null };
-    // Several videos: the output takes the recording's size (or the first video's when the recording is not kept).
-    const main = await d.probe(src.mainPath).catch(() => null);
+    if (job.ranges.every((r) => r.clipId === RECORDING_CLIP)) return { sources, size: null };
+    // Several videos: the output takes the recording's size (or the first video's in the standalone editor).
+    const main = src.standalone ? null : await d.probe(src.mainPath).catch(() => null);
     const w = main?.width ?? sources[0].width ?? 1280;
     const h = main?.height ?? sources[0].height ?? 720;
     const even = evenRect({ x: 0, y: 0, w, h });

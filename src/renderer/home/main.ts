@@ -21,7 +21,7 @@ let teardown: (() => void) | null = null;
 let viewToken = 0;
 type DoneResult = { mainPath: string; webcamPath: string | null };
 let lastResult: DoneResult | null = null;
-/** An export started from the editor is running: a failure goes back to the "Video ready" screen, not to the start view. */
+/** An export of the recording is running from the editor: a failure goes back to its "Video ready" screen, not to the start view. */
 let exportingEdit = false;
 /** Fenêtre / zone choisies : conservées quand on quitte la vue de départ (Réglages, vidéo prête). */
 const pick: SetupPick = { windowXid: null, zone: null };
@@ -39,7 +39,7 @@ function clear(): void {
 function showSetup(autoStart = false): void {
   clear();
   redraw = () => showSetup();
-  const view = mountSetup(root, { api, recState: () => recState, openSettings: showSettings, pick, autoStart });
+  const view = mountSetup(root, { api, recState: () => recState, openSettings: showSettings, openEditor: () => showEditor(null), pick, autoStart });
   notify = view.showError;
   stateListener = view.onState;
   triggerStart = view.triggerStart;
@@ -65,21 +65,25 @@ function showDone(r: DoneResult): void {
   mountDone(root, { api, result: r, edit: () => showEditor(r), again: () => showSetup() });
 }
 
-/** The editor keeps its edits only while it is open: a language change does not redraw it. */
-function showEditor(r: DoneResult): void {
+/**
+ * Editor on the video just recorded, or empty (null) to put together videos of the computer.
+ * It keeps its edits only while it is open: a language change does not redraw it.
+ */
+function showEditor(r: DoneResult | null): void {
+  const leave = (): void => { if (r) showDone(r); else showSetup(); };
   clear();
   redraw = () => undefined;
   const token = viewToken;
-  api.editOpen().then((info) => {
+  api.editOpen(r === null).then((info) => {
     if (token !== viewToken) return;
     void api.editLayout(true).catch(() => undefined);
     const handle = mountEditor(root, {
       info,
-      back: () => showDone(r),
+      back: leave,
       loadWaveform: (clipId) => api.editWaveform(clipId),
-      addClip: () => api.editAddClip(),
+      addClips: (files) => (files ? api.editAddDropped(files) : api.editAddClips()),
       exportRanges: (ranges, options) => {
-        exportingEdit = true;
+        exportingEdit = r !== null;
         return api.editExport(ranges, options).catch((e: unknown) => { exportingEdit = false; throw e; });
       },
     });
@@ -89,7 +93,7 @@ function showEditor(r: DoneResult): void {
     };
   }, (e: unknown) => {
     if (token !== viewToken) return;
-    showDone(r);
+    leave();
     root.prepend(el('p', { class: 'banner error', role: 'alert' }, e instanceof Error ? e.message : String(e)));
   });
 }

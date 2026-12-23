@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
+import type { AddClipsResult } from '../../src/shared/home-model';
 import { mountEditor, type EditorHandle } from '../../src/renderer/home/views/editor';
 
 // Labels are French here (see tests/setup-locale.ts).
@@ -42,7 +43,7 @@ beforeEach(async () => {
     exportRanges: (exportRanges = vi.fn(async () => undefined)),
     back: vi.fn(),
     loadWaveform: () => new Promise((resolve, reject) => { waveform = { resolve, reject }; }),
-    addClip: vi.fn(async () => ({ id: 'c1', name: 'outro.mp4', durationSec: 6, hasAudio: false, mediaUrl: 'x://clip/c1' })),
+    addClips: vi.fn(async () => ({ clips: [{ id: 'c1', name: 'outro.mp4', durationSec: 6, hasAudio: false, mediaUrl: 'x://clip/c1' }], failed: [] })),
   });
   video = root.querySelector('video') as HTMLVideoElement;
   Object.defineProperty(video, 'currentTime', { configurable: true, get: () => time, set: (x: number) => { time = x; } });
@@ -191,7 +192,7 @@ describe('editor view', () => {
   });
 
   test('a video added at the end is a new part of the timeline, exported after the recording, and can be taken out', async () => {
-    btn('+ Vidéo à la fin').click();
+    btn('+ Vidéos à la fin').click();
     await frame();
     expect(pieceCount()).toBe(2);
     const added = root.querySelector('.piece.added') as HTMLElement;
@@ -243,5 +244,93 @@ describe('editor view', () => {
     await seekTo(5);
     input('Nom du fichier').dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
     expect(pieceCount()).toBe(1);
+  });
+
+  const at = (type: string, x: number): PointerEvent => new PointerEvent(type, { clientX: x, bubbles: true, pointerId: 1 });
+  const press = (n: number, x: number): void => { root.querySelectorAll('.piece')[n].dispatchEvent(at('pointerdown', x)); };
+  const lanes = (): HTMLElement => root.querySelector('.lanes') as HTMLElement;
+  const mark = (): HTMLElement => root.querySelector('.drop-mark') as HTMLElement;
+
+  test('dragging a part of the bar moves it, in one undoable step', async () => {
+    await seekTo(3);
+    btn(SPLIT).click(); // 0-3 | 3-12
+    press(0, 100);
+    lanes().dispatchEvent(at('pointermove', 900));
+    expect(mark().hidden).toBe(false);
+    expect(Number.parseFloat(mark().style.left)).toBeCloseTo(100, 1);
+    lanes().dispatchEvent(at('pointerup', 900));
+    expect(mark().hidden).toBe(true);
+    btn('Exporter').click();
+    expect(exportRanges).toHaveBeenCalledWith([{ clipId: 'rec', start: 3, end: 12 }, { clipId: 'rec', start: 0, end: 3 }], { name: null, volume: 100 });
+    expect(time).toBeCloseTo(0, 5); // the preview shows the moved part
+    btn(UNDO).click();
+    expect(cuts()).toHaveLength(1);
+    expect(btn('Exporter').disabled).toBe(true);
+  });
+
+  test('a simple press on a part only moves the playhead; Escape puts a held part back', async () => {
+    await seekTo(3);
+    btn(SPLIT).click();
+    press(1, 500);
+    lanes().dispatchEvent(at('pointermove', 502));
+    lanes().dispatchEvent(at('pointerup', 502));
+    expect(time).toBeCloseTo(6, 5);
+    press(0, 100);
+    lanes().dispatchEvent(at('pointermove', 900));
+    key('Escape');
+    lanes().dispatchEvent(at('pointerup', 900));
+    expect(btn('Exporter').disabled).toBe(true);
+  });
+
+  test('with a single part, dragging the bar scrubs', () => {
+    press(0, 100);
+    lanes().dispatchEvent(at('pointermove', 750));
+    expect(time).toBeCloseTo(9, 5);
+    expect(mark().hidden).toBe(true);
+  });
+});
+
+describe('standalone editor', () => {
+  const clips = ['1', '2', '3'].map((n) => ({ id: `c${n}`, name: `${n}.mp4`, durationSec: 4, hasAudio: false, mediaUrl: `x://clip/c${n}` }));
+  let addClips: Mock<(files?: File[]) => Promise<AddClipsResult>>;
+
+  beforeEach(() => {
+    handle.destroy();
+    root.replaceChildren();
+    addClips = vi.fn(async () => ({ clips, failed: ['notes.txt', 'x.zip'] }));
+    handle = mountEditor(root, {
+      info: { mediaUrl: null, durationSec: 0, hasWebcam: false, suggestedName: 'montage' },
+      exportRanges: (exportRanges = vi.fn(async () => undefined)), back: vi.fn(), loadWaveform: async () => null, addClips,
+    });
+  });
+  const zone = (): HTMLElement => root.querySelector('.drop-zone') as HTMLElement;
+
+  test('opens empty, takes several files at once and names those it cannot use', async () => {
+    expect(zone().hidden).toBe(false);
+    expect((root.querySelector('video') as HTMLElement).hidden).toBe(true);
+    expect(btn('Exporter').disabled).toBe(true);
+    btn('Choisir des fichiers').click();
+    await frame();
+    expect(zone().hidden).toBe(true);
+    expect(Array.from(root.querySelectorAll('.piece-name')).map((x) => x.textContent)).toEqual(['1.mp4', '2.mp4', '3.mp4']);
+    expect(root.querySelector('.banner.error')?.textContent).toContain('notes.txt, x.zip');
+    btn('Exporter').click();
+    expect(exportRanges).toHaveBeenCalledWith(clips.map((c) => ({ clipId: c.id, start: 0, end: 4 })), { name: null, volume: 100 });
+    btn(UNDO).click(); // all of them in one step
+    await frame();
+    expect(zone().hidden).toBe(false);
+    btn('Rétablir').click();
+    expect(pieceCount()).toBe(3);
+  });
+
+  test('files dropped on the editor are added', async () => {
+    const file = new File(['x'], '1.mp4');
+    const e = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], files: [file] } });
+    zone().dispatchEvent(e);
+    await frame();
+    expect(e.defaultPrevented).toBe(true);
+    expect(addClips).toHaveBeenCalledWith([file]);
+    expect(pieceCount()).toBe(3);
   });
 });
