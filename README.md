@@ -130,3 +130,7 @@ Limitations: sites drawn in a `<canvas>` cannot be blurred element by element, a
 - `MYLOOM_FAKE_MEDIA=1`: fake camera and microphone (development only).
 - `npm test`: unit and integration tests (vitest).
 - `npm run typecheck`: TypeScript checks.
+
+## License
+
+LoonyRec is free software, released under the [GNU General Public License v3.0 or later](LICENSE).
