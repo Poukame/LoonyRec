@@ -38,9 +38,9 @@ export function createToolbar(doc: Document, state: BlurState, onClose: () => vo
   };
   const hl = doc.createElement('div');
   hl.className = 'hl';
-  mk('Sélectionner', 'active', () => {});
-  mk('Effacer', null, () => state.clear());
-  mk('Terminé', null, () => tb.close());
+  mk('Select', 'active', () => {});
+  mk('Clear', null, () => state.clear());
+  mk('Done', null, () => tb.close());
   root.append(style, bar, hl);
 
   let opened = false;

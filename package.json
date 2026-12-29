@@ -1,7 +1,7 @@
 {
   "name": "loonyrec",
   "productName": "LoonyRec",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "GPL-3.0-or-later",
   "private": true,
   "description": "LoonyRec : enregistreur d'écran personnel pour Linux/X11",
@@ -14,6 +14,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck:ext",
     "build:ext": "node extension/build.mjs",
+    "dist:extension": "node extension/build.mjs && node scripts/pack-extension.mjs",
     "typecheck:ext": "tsc --noEmit -p extension/tsconfig.json",
     "dist:appimage": "electron-vite build && electron-builder --linux AppImage --publish never && node scripts/appimage-checksum.mjs"
   },
@@ -36,7 +37,8 @@
     "files": [
       "out/**/*",
       "!out/**/*.map",
-      "resources/*.png"
+      "resources/*.png",
+      "LICENSE"
     ],
     "linux": {
       "target": [

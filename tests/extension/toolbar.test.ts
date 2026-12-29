@@ -31,7 +31,7 @@ test('open shows French labels and fixed host', () => {
   expect(tb.isOpen).toBe(true);
   expect(document.documentElement.contains(tb.host)).toBe(true);
   const labels = Array.from(tb.host.shadowRoot!.querySelectorAll('button')).map((b) => b.textContent);
-  expect(labels).toEqual(['Sélectionner', 'Effacer', 'Terminé']);
+  expect(labels).toEqual(['Select', 'Clear', 'Done']);
   expect(tb.host.style.position).toBe('fixed');
   expect(tb.host.style.zIndex).toBe('2147483647');
 });
@@ -72,8 +72,8 @@ test('clicking a blurred element again unblurs it', () => {
 test('toolbar clicks never blur', () => {
   const { tb } = setup();
   tb.open();
-  btn(tb.host, 'Effacer').click();
-  btn(tb.host, 'Sélectionner').click();
+  btn(tb.host, 'Clear').click();
+  btn(tb.host, 'Select').click();
   tb.host.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   expect(document.querySelectorAll(`[${BLUR_ATTR}]`).length).toBe(0);
   expect(tb.host.hasAttribute(BLUR_ATTR)).toBe(false);
@@ -83,7 +83,7 @@ test('clear button removes blurs', () => {
   const { tb, state } = setup();
   tb.open();
   document.getElementById('p')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-  btn(tb.host, 'Effacer').click();
+  btn(tb.host, 'Clear').click();
   expect(document.querySelectorAll(`[${BLUR_ATTR}]`).length).toBe(0);
   expect(state.selectors).toEqual([]);
 });
@@ -93,7 +93,7 @@ test('done keeps blur and removes toolbar', () => {
   tb.open();
   const p = document.getElementById('p')!;
   p.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-  btn(tb.host, 'Terminé').click();
+  btn(tb.host, 'Done').click();
   expect(document.documentElement.contains(tb.host)).toBe(false);
   expect(tb.isOpen).toBe(false);
   expect(p.hasAttribute(BLUR_ATTR)).toBe(true);

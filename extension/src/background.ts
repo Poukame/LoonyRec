@@ -1,7 +1,7 @@
 // Le content script doit pouvoir lire chrome.storage.session.
 void chrome.storage.session
   ?.setAccessLevel({ accessLevel: 'TRUSTED_AND_UNTRUSTED_CONTEXTS' })
-  .catch((err: unknown) => console.warn('LoonyRec Blur : setAccessLevel indisponible', err));
+  .catch((err: unknown) => console.warn('LoonyRec Blur: setAccessLevel unavailable', err));
 
 function toggle(tab?: chrome.tabs.Tab): void {
   if (tab?.id === undefined) return;

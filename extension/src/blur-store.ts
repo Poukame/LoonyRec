@@ -24,7 +24,7 @@ export function chromeSessionKV(opts: SessionKVOptions = {}): KV {
   const warn = (err: unknown): void => {
     if (warned) return;
     warned = true;
-    console.warn('LoonyRec Blur : stockage de session indisponible, mémoire en attendant.', err);
+    console.warn('LoonyRec Blur: session storage unavailable, using memory for now.', err);
   };
   const area = (): chrome.storage.StorageArea => {
     const s = typeof chrome !== 'undefined' ? chrome.storage?.session : undefined;

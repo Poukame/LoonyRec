@@ -1,3 +1,9 @@
+## 1.1.0 (2026-12-29)
+
+- **LoonyRec Blur is now part of the download.** The browser extension that blurs parts of a web page comes as a ready-made zip: no need to build it from the source code. It works in Chrome, Brave, Edge and other Chromium browsers.
+- **LoonyRec Blur is now in English.**
+- The editor's help no longer mentions "white" handles, which are dark in the light theme.
+
 ## 1.0.0 (2026-12-29)
 
 First public release of LoonyRec, a Loom-style screen recorder for Linux (X11). Your videos stay on your computer: no account, no cloud.
