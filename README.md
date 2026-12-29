@@ -126,6 +126,8 @@ The camera bubble can also blur its own background (home screen). Two cut-out qu
 
 The bubble shape (circle, squircle, portrait 9:16, landscape 16:9) and an optional coloured outline are set on the home screen; both show in the main video, not in the separate `_webcam.mp4`.
 
+Resize the bubble with the mouse wheel or its handle: its longest side goes from 120 to 720 pixels, within the recorded area. The camera films in 1280×720; in **Webcam only** mode it switches to 1920×1080 if it can do so at 24 frames per second or more.
+
 The **Cut-out** shape removes the background: only you are shown, directly over the screen content, in a transparent 16:9 window (no outline, no blur; High quality recommended). During a recording, clicks go through the silhouette so the filmed app stays usable, so place it before you start; it can be moved again while paused. As an MP4 cannot hold transparency, the separate `_webcam.mp4` (and the Webcam only mode) gets the full camera picture, blurred if background blur is on.
 
 ## Blur extension

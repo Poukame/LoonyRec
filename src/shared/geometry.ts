@@ -104,7 +104,7 @@ export function placeControlBar(
 }
 
 export const BUBBLE_MIN_SIZE = 120
-export const BUBBLE_MAX_SIZE = 480
+export const BUBBLE_MAX_SIZE = 720
 export interface BubbleGeometry { x: number; y: number; size: number }
 /** Forme de la bulle vue par la géométrie : portrait (9:16), paysage et détouré (16:9) ne sont pas carrés. */
 export type BubbleAspect = 'circle' | 'portrait' | 'landscape' | 'squircle' | 'cutout'
@@ -131,7 +131,7 @@ export function constrainBubble(g: BubbleGeometry, bounds: Rect, shape: BubbleAs
   return { x: fit.x, y: fit.y, size }
 }
 
-/** Taille + delta bornée à 120–480 (centre fixe, la bulle reste sous le curseur), puis contenue dans `bounds`. */
+/** Taille + delta bornée à 120–720 (centre fixe, la bulle reste sous le curseur), puis contenue dans `bounds`. */
 export function resizeBubble(g: BubbleGeometry, delta: number, bounds: Rect, shape: BubbleAspect = 'circle'): BubbleGeometry {
   const size = Math.min(BUBBLE_MAX_SIZE, Math.max(BUBBLE_MIN_SIZE, Math.round(g.size + delta)))
   const before = bubbleDims(g.size, shape)

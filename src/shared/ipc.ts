@@ -18,6 +18,8 @@ export const IPC = {
   bubbleSetLook: 'bubble:set-look',
   /** main → bulle : true = bulle invisible à l'écran (la caméra continue de filmer et d'enregistrer). */
   bubbleSetConcealed: 'bubble:set-concealed',
+  /** main → bulle : true = caméra en 1080p si elle le peut (mode Webcam seule), sinon 720p. */
+  bubbleSetFullHd: 'bubble:set-full-hd',
   webcamStartSegment: 'webcam:start-segment',
   webcamChunk: 'webcam:chunk',
   webcamStopSegment: 'webcam:stop-segment',

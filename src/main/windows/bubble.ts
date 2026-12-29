@@ -26,6 +26,8 @@ export interface BubbleWindow {
   setParked(on: boolean): void;
   /** Enregistrement en cours (compte à rebours compris, pause exclue) : la forme Détouré laisse alors passer les clics. */
   setRecording(active: boolean): void;
+  /** true : caméra en 1080p si elle le peut (mode Webcam seule) ; false : 720p. */
+  setFullHd(on: boolean): void;
   setConstraint(rect: Rect | null): void;          // clampRectInside immédiat + à chaque déplacement/redimensionnement
   getGeometry(): { x: number; y: number; size: number };
   webcam: ControllerDeps['webcam'];                // startSegment/stopSegment via IPC
@@ -173,6 +175,7 @@ export function createBubbleWindow(
   let concealed = false;
   let recording = false;
   let parked = false;
+  let fullHd = false;
   let ignoringMouse = false;
   const lostListeners: (() => void)[] = [];
   let look = parseBubbleLook(initialLook);
@@ -235,6 +238,7 @@ export function createBubbleWindow(
   };
   const sendState = (): void => {
     if (win.isDestroyed()) return;
+    win.webContents.send(IPC.bubbleSetFullHd, fullHd); // avant la caméra : elle s'ouvre au bon format
     win.webContents.send(IPC.bubbleSetCamera, parked ? null : deviceId);
     win.webContents.send(IPC.bubbleSetBlur, blur);
     win.webContents.send(IPC.bubbleSetBlurStrength, blurStrength);
@@ -359,6 +363,11 @@ export function createBubbleWindow(
       if (active === recording) return;
       recording = active;
       syncMouse();
+    },
+    setFullHd(on) {
+      if (on === fullHd) return;
+      fullHd = on;
+      if (!win.isDestroyed()) win.webContents.send(IPC.bubbleSetFullHd, on);
     },
     setConstraint(rect) {
       constraint = rect;

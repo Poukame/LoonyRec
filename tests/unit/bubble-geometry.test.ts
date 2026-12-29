@@ -7,9 +7,9 @@ const screen = { x: 0, y: 0, w: 1920, h: 1080 }
 const right = { x: 1920, y: 0, w: 1920, h: 1080 }
 
 describe('bubble geometry', () => {
-  test('size bounds are 120–480', () => {
+  test('size bounds are 120–720', () => {
     expect(BUBBLE_MIN_SIZE).toBe(120)
-    expect(BUBBLE_MAX_SIZE).toBe(480)
+    expect(BUBBLE_MAX_SIZE).toBe(720)
   })
   test('resizeBubble grows by delta around the centre', () =>
     expect(resizeBubble({ x: 100, y: 200, size: 220 }, 20, screen)).toEqual({ x: 90, y: 190, size: 240 }))
@@ -17,8 +17,8 @@ describe('bubble geometry', () => {
     expect(resizeBubble({ x: 100, y: 200, size: 220 }, -20, screen)).toEqual({ x: 110, y: 210, size: 200 }))
   test('resizeBubble never goes below 120', () =>
     expect(resizeBubble({ x: 100, y: 200, size: 130 }, -20, screen)).toEqual({ x: 105, y: 205, size: 120 }))
-  test('resizeBubble never goes above 480', () =>
-    expect(resizeBubble({ x: 100, y: 200, size: 470 }, 20, screen)).toEqual({ x: 95, y: 195, size: 480 }))
+  test('resizeBubble never goes above 720', () =>
+    expect(resizeBubble({ x: 100, y: 200, size: 710 }, 20, screen)).toEqual({ x: 95, y: 195, size: 720 }))
   test('resizeBubble rounds fractional deltas', () =>
     expect(resizeBubble({ x: 100, y: 100, size: 200 }, 7.6, screen)).toEqual({ x: 96, y: 96, size: 208 }))
   test('resizeBubble pushes the grown bubble back inside the bounds', () =>
@@ -78,9 +78,9 @@ describe('portrait (9:16) bubble geometry', () => {
 })
 
 describe('landscape (16:9) bubble geometry', () => {
-  test('height is 9/16 of the width, at most 480×270', () => {
+  test('height is 9/16 of the width, at most 720×405', () => {
     expect(bubbleDims(320, 'landscape')).toEqual({ w: 320, h: 180 })
-    expect(bubbleDims(BUBBLE_MAX_SIZE, 'landscape')).toEqual({ w: 480, h: 270 })
+    expect(bubbleDims(BUBBLE_MAX_SIZE, 'landscape')).toEqual({ w: 720, h: 405 })
   })
   test('constrainBubble uses the landscape height near the bottom edge', () =>
     expect(constrainBubble({ x: 100, y: 1000, size: 320 }, screen, 'landscape')).toEqual({ x: 100, y: 900, size: 320 }))

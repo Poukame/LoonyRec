@@ -22,6 +22,7 @@ export interface GlCompositor {
   clear(): void;
 }
 
+// Tailles de travail fixes, même en 1080p : même rendu du flou, et le coût ne monte que pour l'image finale.
 const REFINE_W = OUT_W / 2;
 const REFINE_H = OUT_H / 2;
 const BG_W = OUT_W / 4;
@@ -242,7 +243,7 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
   const pass = (p: Program, to: Target | null, crop: number[]): void => {
     gl.useProgram(p.prog);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fb : null);
-    gl.viewport(0, 0, to ? to.w : OUT_W, to ? to.h : OUT_H);
+    gl.viewport(0, 0, to ? to.w : gl.canvas.width, to ? to.h : gl.canvas.height);
     gl.uniform4fv(p.loc('uCrop'), crop);
   };
   const run = (): void => gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -351,7 +352,7 @@ function build(gl: WebGL2RenderingContext): GlCompositor | null {
       hasHistory = false;
       lastHasMask = false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, OUT_W, OUT_H);
+      gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
       gl.clearColor(0, 0, 0, 1);
       gl.clear(gl.COLOR_BUFFER_BIT);
     },

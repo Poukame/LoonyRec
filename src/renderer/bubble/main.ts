@@ -1,4 +1,5 @@
 import { createCamera } from './camera';
+import { applyFormat, videoConstraints, type FormatTrack } from './camera-format';
 import { drawFrame } from './compositor';
 import { createGlCompositor } from './gl-compositor';
 import { createFrameLoop } from './frame-loop';
@@ -51,22 +52,46 @@ const blank = (): void => {
 let blurOn = false;
 let blurStrength = 50;
 
+// 1080p en mode Webcam seule, si la caméra le peut ; 720p sinon. Le canvas (donc le fichier) suit.
+let fullHd = false;
+let track: FormatTrack | null = null;
+let formatting: Promise<void> = Promise.resolve();
+/** Une seule bascule à la fois ; la dernière demande l'emporte. */
+function updateFormat(): Promise<void> {
+  formatting = formatting.then(async () => {
+    const t = track;
+    if (!t) return;
+    const size = await applyFormat(t, fullHd);
+    if (t !== track) return;
+    for (const c of [canvas, recordCanvas]) {
+      if (c.width === size.width && c.height === size.height) continue;
+      c.width = size.width;
+      c.height = size.height;
+    }
+    const st = t.getSettings();
+    console.info(`[bubble] caméra ${st.width} × ${st.height} à ${Math.round(st.frameRate ?? 0)} i/s, image ${size.width} × ${size.height}`);
+  }).catch((e: unknown) => console.error('[bubble] changement de résolution impossible, format gardé :', e));
+  return formatting;
+}
+
 // Caméra perdue : libérée (boucle arrêtée, image effacée) et signalée au main, qui masque la bulle ;
 // un nouveau choix de la même caméra la rouvre. La bulle n'est réaffichée qu'une fois la caméra prête.
 const camera = createCamera({
   open: (deviceId) => navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    video: videoConstraints(deviceId, fullHd),
   }),
   async attach(s) {
     video.srcObject = s as MediaStream;
     await video.play();
-    const st = s.getVideoTracks()[0]?.getSettings() as MediaTrackSettings | undefined;
-    console.info('[bubble] caméra ouverte :', st?.width, '×', st?.height);
+    track = (s as MediaStream).getVideoTracks()[0] ?? null;
+    await updateFormat();
+    if (video.srcObject !== (s as MediaStream)) return; // caméra changée entre-temps
     loop.start();
   },
   detach() {
     loop.stop();
+    track = null;
     video.srcObject = null;
     blank();
   },
@@ -170,6 +195,11 @@ const loop = createFrameLoop(video, renderFrame, (e) => {
   if (frameErrors++ % ERROR_LOG_EVERY === 0) console.error(`[bubble] erreur de rendu (${frameErrors}×) :`, e);
 });
 
+api.onSetFullHd((on) => {
+  if (on === fullHd) return;
+  fullHd = on;
+  void updateFormat();
+});
 api.onSetCamera((id) => camera.set(id));
 api.onSetBlurStrength((s) => {
   if (typeof s === 'number' && Number.isFinite(s)) blurStrength = Math.min(100, Math.max(0, s));
@@ -219,6 +249,7 @@ api.onSetBlur((on) => {
 // Canvas enregistré choisi à chaque segment : en détouré, la copie complète (sans transparence).
 const recorder = createWebcamRecorder(() => (cutoutOn() && recordCtx ? recordCanvas : canvas), (index, data) => api.sendChunk(index, data));
 api.onStartSegment(async (index) => {
+  await formatting; // la taille du canvas ne doit pas changer pendant un segment
   if (!camera.isLive()) throw new Error('caméra inactive');
   return recorder.start(index);
 });

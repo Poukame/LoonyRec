@@ -1,5 +1,6 @@
 const MIME = 'video/webm;codecs=vp8';
-const BITRATE = 6_000_000;
+/** 1080p a 2,25 fois plus de pixels que 720p. */
+const bitrate = (height: number): number => (height >= 1080 ? 12_000_000 : 6_000_000);
 const TIMESLICE_MS = 1000;
 
 export interface WebcamRecorder {
@@ -33,8 +34,9 @@ export function createWebcamRecorder(source: () => HTMLCanvasElement, sendChunk:
   return {
     async start(index) {
       await stop();
-      stream = source().captureStream(30);
-      const r = new MediaRecorder(stream, { mimeType: MIME, videoBitsPerSecond: BITRATE });
+      const canvas = source();
+      stream = canvas.captureStream(30);
+      const r = new MediaRecorder(stream, { mimeType: MIME, videoBitsPerSecond: bitrate(canvas.height) });
       rec = r;
       sending = Promise.resolve();
       r.addEventListener('dataavailable', (e) => {

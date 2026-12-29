@@ -1,3 +1,8 @@
+## 1.2.0 (2026-12-29)
+
+- **Bigger camera bubble**: up to 720 pixels, instead of 480. Resize it with the mouse wheel or its handle.
+- **"Webcam only" records in 1080p** when your camera can do it at a smooth frame rate. Otherwise it stays in 720p, as before.
+
 ## 1.1.0 (2026-12-29)
 
 - **LoonyRec Blur is now part of the download.** The browser extension that blurs parts of a web page comes as a ready-made zip: no need to build it from the source code. It works in Chrome, Brave, Edge and other Chromium browsers.

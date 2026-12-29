@@ -235,6 +235,7 @@ app.whenReady().then(async () => {
       activeSessionId = null;
       elapsedMs = 0;
       bubble.setConstraint(null);
+      bubble.setFullHd(false);
       updateNotifier.idle();
     }
   };
@@ -406,6 +407,7 @@ app.whenReady().then(async () => {
         home.events.error(errMsg(e));
         return;
       }
+      bubble.setFullHd(prepared.cfg.mode === 'webcam'); // la caméra est alors la vidéo elle-même
       bubble.setCamera(prepared.cameraId);
       bubble.setBackgroundBlur(prepared.backgroundBlur);
       setBubbleView(prepared.cameraId !== null ? 'shown' : 'none');
@@ -417,6 +419,7 @@ app.whenReady().then(async () => {
       if (controller.state === 'idle') {
         setBubbleView('none');
         bubble.setConstraint(null);
+        bubble.setFullHd(false);
         showHome();
       }
     } finally {

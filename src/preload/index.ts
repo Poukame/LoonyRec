@@ -44,6 +44,9 @@ const bubble = {
   onSetConcealed: (cb: (on: boolean) => void): void => {
     ipcRenderer.on(IPC.bubbleSetConcealed, (_e, on: boolean) => cb(on === true));
   },
+  onSetFullHd: (cb: (on: boolean) => void): void => {
+    ipcRenderer.on(IPC.bubbleSetFullHd, (_e, on: boolean) => cb(on === true));
+  },
   /** `handler` renvoie l'heure epoch (ms) du début réel de l'enregistrement. */
   onStartSegment: (handler: (index: number) => Promise<number>): void =>
     handleRequest<{ index: number }, number>(IPC.webcamStartSegment, (p) => handler(p.index)),
