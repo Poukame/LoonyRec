@@ -1,11 +1,44 @@
-## 0.1.0
+## 1.0.0 (2026-12-29)
 
-First public version of LoonyRec, a screen recorder for Linux (X11).
+First public release of LoonyRec, a Loom-style screen recorder for Linux (X11). Your videos stay on your computer: no account, no cloud.
 
-- **Record** the full screen, a window, an area or only the webcam, with the microphone and the computer audio.
-- **Camera bubble** in several shapes, cut-out included, with background blur.
-- **Blur areas** of the screen, before or during the recording.
-- **Editor**: split, delete, trim and reorder, add other videos, set the volume, then export.
-- **Publish to YouTube**: opens the upload page and shows the video in its folder.
-- **Light or dark theme**, or the one of your system. Choose it in Settings.
-- **Updates from the app.** LoonyRec tells you when a new version is out, never while you are recording. It looks for one when it starts and once a day; you can turn that off in About.
+### Recording
+
+- **Four modes**: full screen, a window, an area, or the webcam only. The last area is remembered.
+- **Sound**: microphone and computer audio, together or separately. The microphone gain is adjustable, with a limiter against distortion.
+- **3-2-1 countdown**, pause and resume, and cancel.
+- **Control bar** you can move, placed outside the recorded area when there is room. A menu in the notification area does the same.
+- **Global shortcuts** to start or stop, pause, blur and hide the camera. All of them can be changed.
+- **MP4 output**, encoded by the graphics card when possible.
+- **Recovery**: a recording interrupted by a crash can be finished the next time you open the app.
+
+### Camera
+
+- **Camera bubble** you can move and resize, and hide or show while recording.
+- **Five shapes**: circle, squircle, portrait 9:16, landscape 16:9, and a cut-out that shows only you, without the background.
+- **Coloured outline**, with adjustable thickness.
+- **Background blur** with adjustable strength, and two cut-out qualities.
+- **Separate camera video**, if you want one for editing.
+
+### Hiding private content
+
+- **Blur areas** of the screen, before or during a recording. Recording pauses while you place them.
+- **LoonyRec Blur**, an extension for Chromium browsers, blurs elements of a web page. It is installed from the source code, and its interface is in French.
+
+### Editing
+
+- **Editor**: split, delete, restore, trim and reorder parts, with undo and redo.
+- **Waveform and zoom**, up to ×32, to cut in the right place.
+- **Add other videos**, such as an intro or an outro, or edit videos without recording anything.
+- **Volume** from 0 to 400%, and a file name of your choice. The original is never changed.
+
+### Sharing
+
+- **Publish to YouTube** opens the YouTube upload page and shows the video in its folder, ready to drag. LoonyRec never accesses your Google account.
+
+### The app
+
+- **Light or dark theme**, or the same as your system.
+- **English, French and Spanish.**
+- **Runs in the notification area** when you close the window.
+- **Updates from the app**: LoonyRec tells you when a new version is out, never while you are recording. Click *Update* in About, then restart when it suits you. It looks for a new version when it starts and once a day; you can turn that off in About.

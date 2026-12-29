@@ -1,7 +1,7 @@
 {
   "name": "loonyrec",
   "productName": "LoonyRec",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "LoonyRec : enregistreur d'écran personnel pour Linux/X11",
   "main": "out/main/index.js",
