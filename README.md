@@ -2,6 +2,21 @@
 
 A personal Loom-style screen recorder for Linux/X11. It records full screen, a window or an area, with a webcam bubble that can blur its background (strength set with a slider under "Blur background"), the microphone and system audio, and blurred areas (Blur). Output is MP4. Everything stays on your machine: no account, no cloud (LoonyRec only contacts GitHub, to look for updates).
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/editor-dark.png">
+    <img src="screenshots/editor-light.png" width="860" alt="The LoonyRec editor: a demo recording with a camera bubble and blurred email addresses, above a timeline with one removed part and an outro">
+  </picture>
+  <br><em>The editor: cut, reorder, add an intro or an outro</em>
+</p>
+
+<p align="center">
+  <img src="screenshots/home-dark.png" width="340" alt="The home screen in the dark theme: camera, bubble shape, microphone, recording mode and Start button">
+  &nbsp;&nbsp;
+  <img src="screenshots/home-light.png" width="340" alt="The same home screen in the light theme">
+  <br><em>The home screen, in the dark and light themes</em>
+</p>
+
 ## Requirements
 
 - Linux with X11 (tested on Linux Mint 22 Cinnamon)
