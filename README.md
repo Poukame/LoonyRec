@@ -56,7 +56,7 @@ LoonyRec looks for a new version on GitHub when it starts and once a day (this c
 The app reads the public GitHub API: the repository must be public.
 
 1. Set the version in `package.json` (`npm version <version> --no-git-tag-version`) and add its section at the top of `CHANGELOG.md`: `## <version> (<date>)`.
-2. `npm run dist:appimage` writes `dist/LoonyRec-<version>-x86_64.AppImage` and its `.sha256`; `npm run dist:extension` writes `dist/LoonyRec-Blur-<version>.zip`.
+2. `npm run dist:appimage` writes `dist/LoonyRec-<version>-x86_64.AppImage` and its `.sha256`; `npm run dist:extension` writes `dist/LoonyRec-Blur-Browser-Extension-<version>.zip`.
 3. Create the GitHub release `v<version>`, not a draft or pre-release, with the three files, and the notes under exactly `## What's new`. Without the `.sha256`, the app refuses to update.
 
 ## Default shortcuts
@@ -132,7 +132,7 @@ The **Cut-out** shape removes the background: only you are shown, directly over 
 
 It works in Chromium-based browsers (Chrome, Brave, Edge, Chromium…).
 
-1. Download `LoonyRec-Blur-<version>.zip` from the [latest release](https://github.com/Poukame/LoonyRec/releases/latest) and unzip it somewhere it can stay: the browser reads the extension from that folder every time it starts.
+1. Download `LoonyRec-Blur-Browser-Extension-<version>.zip` from the [latest release](https://github.com/Poukame/LoonyRec/releases/latest) and unzip it somewhere it can stay: the browser reads the extension from that folder every time it starts.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the `LoonyRec-Blur` folder.
 3. `Alt+Shift+B` (or a click on the icon) opens the toolbar: clicking an element blurs it, clicking it again removes the blur, "Clear" removes everything, "Done" or Esc closes the toolbar and keeps the blurs. Blurs are remembered per page for the browser session.
 

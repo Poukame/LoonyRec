@@ -1,4 +1,4 @@
-// Packs extension/dist into dist/LoonyRec-Blur-<version>.zip (one LoonyRec-Blur folder, ready for "Load unpacked").
+// Packs extension/dist into dist/LoonyRec-Blur-Browser-Extension-<version>.zip (one LoonyRec-Blur folder, ready for "Load unpacked").
 // Run it through `npm run dist:extension`, which builds the extension first.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const name = `LoonyRec-Blur-${version}.zip`;
+const name = `LoonyRec-Blur-Browser-Extension-${version}.zip`;
 const tmp = mkdtempSync(join(tmpdir(), 'loonyrec-blur-'));
 try {
   const folder = join(tmp, 'LoonyRec-Blur');
