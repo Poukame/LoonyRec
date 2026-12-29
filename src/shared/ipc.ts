@@ -51,6 +51,11 @@ export const IPC = {
   homeDiscardSession: 'home:discard-session',
   homeListUnfinished: 'home:list-unfinished',
   homeOpenFolder: 'home:open-folder',
+  homePublishYoutube: 'home:publish-youtube',
+  /** About window: AboutInfo, an UpdateAction, and a web link to open in the browser. */
+  homeAbout: 'home:about',
+  homeUpdateAction: 'home:update-action',
+  homeOpenLink: 'home:open-link',
   /** Editor: info about the video just recorded, then export of the ranges to keep. */
   homeEditOpen: 'home:edit-open',
   homeEditExport: 'home:edit-export',
@@ -69,6 +74,9 @@ export const IPC = {
   homeError: 'home:error',
   /** main → accueil : raccourci « démarrer » pressé (l'accueil démarre avec ses choix courants). */
   homeStartShortcut: 'home:start-shortcut',
+  /** main → home: open the About window (menu, notification), and UpdateView at each change. */
+  homeShowAbout: 'home:show-about',
+  homeUpdate: 'home:update',
 
   /** main → barre : BarView. */
   controlbarView: 'controlbar:view',

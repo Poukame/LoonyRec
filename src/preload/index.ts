@@ -6,6 +6,7 @@ import type { AddClipsResult, EditExportOptions, EditOpenInfo, SaveResult, Wavef
 import type { ClipRange } from '../shared/edit-model';
 import type { BarButton, BarView } from '../shared/recording-ui';
 import type { BlurQuality } from '../shared/blur';
+import type { AboutInfo, UpdateAction, UpdateView } from '../shared/update';
 import type { BubbleLook } from '../shared/bubble-look';
 import type { DisplayInfo, RecState, Rect, Settings } from '../shared/types';
 
@@ -95,6 +96,10 @@ const home = {
   discardSession: (id: string): Promise<void> => invoke(IPC.homeDiscardSession, id),
   listUnfinished: (): Promise<UnfinishedSession[]> => invoke(IPC.homeListUnfinished),
   openFolder: (path: string): Promise<void> => invoke(IPC.homeOpenFolder, path),
+  publishYoutube: (path: string): Promise<void> => invoke(IPC.homePublishYoutube, path),
+  about: (): Promise<AboutInfo> => invoke(IPC.homeAbout),
+  updateAction: (action: UpdateAction): Promise<void> => invoke(IPC.homeUpdateAction, action),
+  openLink: (url: string): Promise<void> => invoke(IPC.homeOpenLink, url),
   editOpen: (standalone: boolean): Promise<EditOpenInfo> => invoke(IPC.homeEditOpen, standalone),
   editExport: (ranges: ClipRange[], options: EditExportOptions): Promise<void> => invoke(IPC.homeEditExport, ranges, options),
   editWaveform: (clipId: string): Promise<WaveformData | null> => invoke(IPC.homeEditWaveform, clipId),
@@ -109,6 +114,8 @@ const home = {
   onDone: (cb: (r: DoneInfo) => void): void => subscribe(IPC.homeDone, cb),
   onError: (cb: (message: string) => void): void => subscribe(IPC.homeError, cb),
   onStartShortcut: (cb: () => void): void => subscribe(IPC.homeStartShortcut, cb),
+  onShowAbout: (cb: () => void): void => subscribe(IPC.homeShowAbout, cb),
+  onUpdate: (cb: (v: UpdateView) => void): void => subscribe(IPC.homeUpdate, cb),
 };
 
 const controlbar = {

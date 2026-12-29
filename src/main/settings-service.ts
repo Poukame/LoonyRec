@@ -3,6 +3,7 @@ import { isBlurQuality, isBlurStrength } from '../shared/blur';
 import { isBorderColor, isBorderWidth, isBubbleShape } from '../shared/bubble-look';
 import { isMicGain } from '../shared/mic-gain';
 import { parseZone } from '../shared/geometry';
+import { isTheme } from '../shared/theme';
 import { isLocale, t } from '../shared/i18n';
 import type { SettingsPatch } from '../shared/home-model';
 import { loadSettings, saveSettings } from './settings';
@@ -30,6 +31,14 @@ export function applyPatch(current: Settings, patch: unknown): PatchResult {
   if (patch['language'] !== undefined) {
     if (!isLocale(patch['language'])) return bad('language');
     next.language = patch['language'];
+  }
+  if (patch['theme'] !== undefined) {
+    if (!isTheme(patch['theme'])) return bad('theme');
+    next.theme = patch['theme'];
+  }
+  if (patch['checkUpdates'] !== undefined) {
+    if (typeof patch['checkUpdates'] !== 'boolean') return bad('checkUpdates');
+    next.checkUpdates = patch['checkUpdates'];
   }
   if (patch['outputDir'] !== undefined) {
     if (typeof patch['outputDir'] !== 'string' || !patch['outputDir'].startsWith('/')) return bad('outputDir');

@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { openAbout, type AboutHandle } from './views/about';
 import { mountDone } from './views/done';
 import { mountEditor } from './views/editor';
 import { mountProgress, type ProgressHandle } from './views/progress';
@@ -39,7 +40,7 @@ function clear(): void {
 function showSetup(autoStart = false): void {
   clear();
   redraw = () => showSetup();
-  const view = mountSetup(root, { api, recState: () => recState, openSettings: showSettings, openEditor: () => showEditor(null), pick, autoStart });
+  const view = mountSetup(root, { api, recState: () => recState, openSettings: showSettings, openAbout: showAbout, openEditor: () => showEditor(null), pick, autoStart });
   notify = view.showError;
   stateListener = view.onState;
   triggerStart = view.triggerStart;
@@ -48,7 +49,16 @@ function showSetup(autoStart = false): void {
 function showSettings(): void {
   clear();
   redraw = showSettings;
-  mountSettings(root, { api, close: () => showSetup() });
+  mountSettings(root, { api, close: () => showSetup(), openAbout: showAbout });
+}
+
+/** About window, on top of the current view (one at a time). */
+let about: AboutHandle | 'opening' | null = null;
+function showAbout(): void {
+  if (about) return;
+  about = 'opening';
+  api.about().then((info) => { about = openAbout(api, info, () => { about = null; }); },
+    (e: unknown) => { about = null; console.error('[about]', e); });
 }
 
 function showProgress(): void {
@@ -121,6 +131,9 @@ api.onStartShortcut(() => {
   if (triggerStart) triggerStart();
   else showSetup(true);
 });
+
+api.onShowAbout(showAbout);
+api.onUpdate((v) => { if (about && about !== 'opening') about.update(v); });
 
 initI18n(() => redraw());
 showSetup();

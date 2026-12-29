@@ -4,6 +4,7 @@ import { BrowserWindow, desktopCapturer, dialog, screen, shell, type Rectangle }
 import { IPC } from '../../shared/ipc';
 import { BLUR_QUALITY_DEFAULT, clampBlurStrength, isBlurQuality } from '../../shared/blur';
 import { parseBubbleLook } from '../../shared/bubble-look';
+import { isUpdateAction, type AboutInfo, type UpdateAction, type UpdateView } from '../../shared/update';
 import { t } from '../../shared/i18n';
 import type { ClipRange } from '../../shared/edit-model';
 import { shortcutTaken, validateClipRanges, validateExportOptions, type AddClipsResult, type EditExportOptions, type EditOpenInfo, type SaveResult, type WaveformData, type SettingsPatch, type StartRequest, type WindowInfo } from '../../shared/home-model';
@@ -20,12 +21,17 @@ import type { OverlayWindow } from './overlay';
 
 export interface MicInfo extends AudioSource { isDefault: boolean }
 
+/** YouTube's own upload page: the user signs in there, LoonyRec never handles the account. */
+const YOUTUBE_UPLOAD_URL = 'https://www.youtube.com/upload';
+
 /** Accès au système (Electron) : injectable pour les tests. */
 export interface HomeSystem {
   listDisplays(): DisplayInfo[];
   listWindows(): Promise<WindowInfo[]>;
   pickDirectory(current: string): Promise<string | null>;
   openFolder(path: string): Promise<void>;
+  /** Opens a web page in the user's browser. */
+  openUrl(url: string): Promise<void>;
 }
 
 export interface HomeDeps {
@@ -55,6 +61,8 @@ export interface HomeDeps {
   editClipDurations(): Record<string, number>;
   /** Saisie d'un raccourci en cours : les raccourcis globaux de l'appli sont suspendus (true) ou rétablis. */
   captureShortcuts(on: boolean): void;
+  about(): Promise<AboutInfo>;
+  updateAction(action: UpdateAction): Promise<void>;
   /** Icône de la fenêtre (barre des tâches). */
   icon?: string;
   system?: HomeSystem;
@@ -126,6 +134,20 @@ export function createHomeHandlers(deps: HomeDeps, system: HomeSystem) {
     },
     listUnfinished: (): Promise<SessionJournal[]> => unfinished(deps),
     openFolder: (path: string): Promise<void> => system.openFolder(path),
+    /** Shows the file in its folder, then YouTube's upload page to drop it on (a missing file opens nothing). */
+    async publishYoutube(path: string): Promise<void> {
+      await system.openFolder(path);
+      await system.openUrl(YOUTUBE_UPLOAD_URL);
+    },
+    about: (): Promise<AboutInfo> => deps.about(),
+    async updateAction(action: unknown): Promise<void> {
+      if (isUpdateAction(action)) await deps.updateAction(action);
+    },
+    /** Release notes come from the network: only web links are opened. */
+    async openLink(url: unknown): Promise<void> {
+      if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) throw new Error(t('error.invalidLink'));
+      await system.openUrl(url);
+    },
     editOpen: (standalone: unknown): Promise<EditOpenInfo> => deps.editOpen(standalone === true),
     editWaveform: (clipId: unknown): Promise<WaveformData | null> => deps.editWaveform(String(clipId)),
     editAddClips: (paths: unknown): Promise<AddClipsResult | null> =>
@@ -192,6 +214,7 @@ function electronSystem(): HomeSystem {
       if (isDir) await shell.openPath(path);
       else shell.showItemInFolder(path);
     },
+    openUrl: (url) => shell.openExternal(url),
   };
 }
 
@@ -201,6 +224,8 @@ export interface HomeEvents {
   progress(ratio: number): void;
   done(r: { mainPath: string; webcamPath: string | null }): void;
   error(message: string): void;
+  showAbout(): void;
+  update(v: UpdateView): void;
 }
 
 export interface HomeWindow { window: BrowserWindow; events: HomeEvents }
@@ -243,6 +268,10 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
   ipc.handle(IPC.homeDiscardSession, (_e, id: string) => h.discardSession(id));
   ipc.handle(IPC.homeListUnfinished, () => h.listUnfinished());
   ipc.handle(IPC.homeOpenFolder, (_e, p: string) => h.openFolder(p));
+  ipc.handle(IPC.homePublishYoutube, (_e, p: string) => h.publishYoutube(p));
+  ipc.handle(IPC.homeAbout, () => h.about());
+  ipc.handle(IPC.homeUpdateAction, (_e, action: unknown) => h.updateAction(action));
+  ipc.handle(IPC.homeOpenLink, (_e, url: unknown) => h.openLink(url));
   ipc.handle(IPC.homeEditOpen, (_e, standalone: unknown) => h.editOpen(standalone));
   ipc.handle(IPC.homeEditExport, (_e, ranges: unknown, options: unknown) => h.editExport(ranges, options));
   ipc.handle(IPC.homeEditWaveform, (_e, clipId: unknown) => h.editWaveform(clipId));
@@ -294,6 +323,8 @@ export function createHomeWindow(deps: HomeDeps): HomeWindow {
       progress: (r) => send(IPC.homeProgress, r),
       done: (r) => send(IPC.homeDone, r),
       error: (m) => send(IPC.homeError, m),
+      showAbout: () => send(IPC.homeShowAbout, null),
+      update: (v) => send(IPC.homeUpdate, v),
     },
   };
 }

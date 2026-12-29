@@ -1,6 +1,6 @@
 # LoonyRec
 
-A personal Loom-style screen recorder for Linux/X11. It records full screen, a window or an area, with a webcam bubble that can blur its background (strength set with a slider under "Blur background"), the microphone and system audio, and blurred areas (Blur). Output is MP4. Everything stays on your machine: no account, no cloud.
+A personal Loom-style screen recorder for Linux/X11. It records full screen, a window or an area, with a webcam bubble that can blur its background (strength set with a slider under "Blur background"), the microphone and system audio, and blurred areas (Blur). Output is MP4. Everything stays on your machine: no account, no cloud (LoonyRec only contacts GitHub, to look for updates).
 
 ## Requirements
 
@@ -22,14 +22,27 @@ node node_modules/electron/install.js
 - `npm run dev`: development mode.
 - `npm start`: runs the built app (run `npm run build` first).
 - `scripts/install-desktop-entry.sh`: builds the app and installs a "LoonyRec" launcher in the applications menu (`~/.local/share/applications/LoonyRec.desktop`). Safe to run again. The launcher remembers the folder of the Node.js version in use: **run the script again after changing Node versions** (nvm, upgrade), otherwise the launcher no longer starts.
-- `npm run dist:appimage`: builds `dist/LoonyRec-<version>-x86_64.AppImage`, a single file that runs without Node.js or the source folder (`chmod +x`, then double-click it or run `./LoonyRec-…AppImage`). The system tools listed under Requirements (`ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`) are still needed. It also needs `libfuse2` (package `libfuse2t64` on Mint 22 / Ubuntu 24.04); without it, run it with `--appimage-extract-and-run`. Settings and sessions are shared with the development version (`~/.config/LoonyRec/`).
+- `npm run dist:appimage`: builds `dist/LoonyRec-<version>-x86_64.AppImage` (and its `.sha256`, used by updates), a single file that runs without Node.js or the source folder (`chmod +x`, then double-click it or run `./LoonyRec-…AppImage`). The system tools listed under Requirements (`ffmpeg`, `pactl`, `xdotool`, `xwininfo`, `setpriv`) are still needed. It also needs `libfuse2` (package `libfuse2t64` on Mint 22 / Ubuntu 24.04); without it, run it with `--appimage-extract-and-run`. Settings and sessions are shared with the development version (`~/.config/LoonyRec/`).
 - **Screens**: the screen layout is read at startup. After plugging in or unplugging a screen, **restart the app**.
 
-## Language, menu and version
+## Language, theme, menu and version
 
 - **Language**: English (en_US) by default; French (fr_FR) and Spanish (es_ES) can be picked in Settings → Language. The change applies as soon as the settings are saved, without restarting. All texts live in `src/shared/i18n.ts` (a test checks that the three languages have the same keys).
+- **Theme**: Settings → Theme: same as the system (default), light or dark. The control bar and the areas drawn over the screen while recording always stay dark.
 - **Menu**: File only (About LoonyRec, Quit `Ctrl+Q`). In development (`npm run dev`), a View menu adds reload and developer tools.
-- **Version**: File → About (versions of LoonyRec, Electron, Chromium and Node.js), and at the bottom of Settings.
+- **About**: File → About, or the link under Start and at the bottom of Settings: version, updates, what's new, links to the GitHub repository and the changelog.
+
+## Updates
+
+LoonyRec looks for a new version on GitHub when it starts and once a day (this can be turned off in About). A notification announces each new version once, never during a recording. In About, **Update** downloads the new AppImage, checks its SHA-256 and puts it in place of the current one, under the same file name; **Restart now** opens it. When LoonyRec runs from source (`npm start`), the button opens the download page instead.
+
+### Releasing
+
+The app reads the public GitHub API: the repository must be public.
+
+1. Set the version in `package.json` (`npm version <version> --no-git-tag-version`) and add its section at the top of `CHANGELOG.md`: `## <version> (<date>)`.
+2. `npm run dist:appimage` writes `dist/LoonyRec-<version>-x86_64.AppImage` and its `.sha256`.
+3. Create the GitHub release `v<version>`, not a draft or pre-release, with both files, and the notes under exactly `## What's new`. Without the `.sha256`, the app refuses to update.
 
 ## Default shortcuts
 
@@ -67,7 +80,9 @@ Closing the LoonyRec window keeps the app running in the notification area: the 
 
 ## Editing after recording
 
-On the "Video ready" screen, **Edit** opens a simple editor for the video you just recorded (only that one: it is not available for older files). The camera bubble is hidden while the editor is open and comes back when you leave it.
+On the "Video ready" screen, **Publish to YouTube** shows the video in its folder and opens YouTube's upload page in your browser: drag the file onto the page. You sign in on YouTube itself; LoonyRec never accesses your Google account.
+
+On the same screen, **Edit** opens a simple editor for the video you just recorded (only that one: it is not available for older files). The camera bubble is hidden while the editor is open and comes back when you leave it.
 
 - **Split here** (`S`) cuts the video at the playhead. Click a part (or move the playhead into it) and press **Delete** to remove it, **Restore** to bring it back. The two handles at the ends of the timeline trim the start and the end.
 - **Space** plays or pauses (removed parts are skipped, as in the final video), the arrow keys move the playhead by 0.1 s (1 s with Shift), `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo.

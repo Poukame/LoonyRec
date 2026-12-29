@@ -35,8 +35,8 @@ function setup(over: Record<string, unknown> = {}) {
     captureShortcuts: vi.fn(),
     ...over,
   };
-  const system = { listDisplays: () => [], listWindows: async () => [], pickDirectory: async () => null, openFolder: async () => undefined };
-  return { deps, h: createHomeHandlers(deps as never, system), calls, getZones: () => zones };
+  const system = { listDisplays: () => [], listWindows: async () => [], pickDirectory: async () => null, openFolder: vi.fn(async () => undefined), openUrl: vi.fn(async () => undefined) };
+  return { deps, system, h: createHomeHandlers(deps as never, system), calls, getZones: () => zones };
 }
 
 describe('home handlers', () => {
@@ -45,6 +45,44 @@ describe('home handlers', () => {
     expect(await h.editBlur()).toHaveLength(2);
     expect(calls).toEqual(['edit:1', 'frames:2']);
     expect(getZones()).toHaveLength(2);
+  });
+
+  test('publishYoutube: shows the file, then opens the YouTube upload page', async () => {
+    const { h, system } = setup();
+    await h.publishYoutube('/v/a.mp4');
+    expect(system.openFolder).toHaveBeenCalledWith('/v/a.mp4');
+    expect(system.openUrl).toHaveBeenCalledWith('https://www.youtube.com/upload');
+  });
+
+  test('publishYoutube: a missing file does not open the browser', async () => {
+    const { h, system } = setup();
+    system.openFolder.mockRejectedValueOnce(new Error('missing'));
+    await expect(h.publishYoutube('/v/gone.mp4')).rejects.toThrow('missing');
+    expect(system.openUrl).not.toHaveBeenCalled();
+  });
+
+  test('openLink: web links only', async () => {
+    const { h, system } = setup();
+    await h.openLink('https://github.com/Poukame/LoonyRec');
+    expect(system.openUrl).toHaveBeenCalledTimes(1);
+    for (const bad of ['file:///etc/passwd', 'javascript:alert(1)', '', null]) await expect(h.openLink(bad)).rejects.toThrow();
+    expect(system.openUrl).toHaveBeenCalledTimes(1);
+  });
+
+  test('updateAction: known actions only', async () => {
+    const updateAction = vi.fn(async () => undefined);
+    const { h } = setup({ updateAction });
+    await h.updateAction('install');
+    await h.updateAction('rm -rf');
+    expect(updateAction.mock.calls).toEqual([['install']]);
+  });
+
+  test('saveSettings: theme and automatic checks, unknown values refused', async () => {
+    const { h } = setup();
+    expect(await h.saveSettings({ theme: 'dark', checkUpdates: false })).toEqual({ ok: true });
+    expect(await h.getSettings()).toMatchObject({ theme: 'dark', checkUpdates: false });
+    expect((await h.saveSettings({ theme: 'pink' as never })).ok).toBe(false);
+    expect((await h.saveSettings({ checkUpdates: 1 as never })).ok).toBe(false);
   });
 
   test('captureShortcuts relaie la suspension des raccourcis (seul true suspend)', () => {

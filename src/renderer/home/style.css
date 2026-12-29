@@ -1,7 +1,10 @@
 :root {
-  color-scheme: dark;
-  --bg: #16171b; --panel: #1f2127; --line: #333743; --text: #eceef3; --muted: #9096a6;
-  --accent: #6c5ce7; --accent-hi: #7d6ff0; --danger: #ff6b6b;
+  /* Follows the theme chosen in Settings (nativeTheme in the main process): light-dark(light, dark). */
+  color-scheme: light dark;
+  --bg: light-dark(#f5f6f9, #16171b); --panel: light-dark(#ffffff, #1f2127); --line: light-dark(#cdd1db, #333743);
+  --text: light-dark(#1b1d24, #eceef3); --muted: light-dark(#5d6373, #9096a6);
+  --accent: #6c5ce7; --accent-hi: light-dark(#5544cf, #7d6ff0); --danger: light-dark(#c22f2f, #ff6b6b);
+  --on-accent: #fff; --mark: light-dark(#1b1d24, #fff); --thumb: light-dark(#b3b8c4, #4a4d5a);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
@@ -25,7 +28,7 @@ input[aria-invalid=true] { border-color: var(--danger); }
 button { font: inherit; color: var(--text); cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); padding: 8px 12px; }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
-button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--accent-hi); }
 button.secondary:hover:not(:disabled) { border-color: var(--muted); }
 button.link { background: none; border: none; padding: 2px; color: var(--accent-hi); text-decoration: underline; }
@@ -35,7 +38,7 @@ button.link.danger { color: var(--danger); }
 .footer { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: auto; }
 .footer .start { width: 100%; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.mode[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
+.mode[aria-checked=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .sub { display: flex; flex-direction: column; gap: 8px; }
 .windows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 240px; overflow: auto; }
 .thumb { display: flex; flex-direction: column; gap: 4px; padding: 4px; text-align: left; }
@@ -44,7 +47,7 @@ button.link.danger { color: var(--danger); }
 .thumb span { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switch { width: 40px; height: 22px; padding: 2px; border-radius: 11px; position: relative; flex: none; }
 .switch .knob { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform .12s; }
-.switch[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .switch[aria-checked=true] .knob { transform: translateX(18px); background: #fff; }
 /* L'attribut hidden doit l'emporter sur les display: flex/grid des composants. */
 [hidden] { display: none !important; }
@@ -55,7 +58,7 @@ button.link.danger { color: var(--danger); }
 .field-error { font-size: 12px; }
 .banner.recovery { margin-bottom: 4px; }
 .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: auto; }
-.center .actions { justify-content: center; }
+.center .actions { justify-content: center; flex-wrap: wrap; }
 progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--accent); }
 .filename { font-family: ui-monospace, monospace; word-break: break-all; margin: 0; }
 
@@ -69,14 +72,14 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .quality-block .label { font-size: 13px; }
 .quality-block .hint { font-size: 12px; }
 .qualities { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.quality[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
+.quality[aria-checked=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .quality:disabled { opacity: 0.5; }
 .shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .shape[data-shape=cutout] { grid-column: 1 / -1; }
 .toggle.disabled { opacity: 0.5; }
 .border-row input[type=color]:disabled { opacity: 0.5; cursor: default; }
 .group > .hint { font-size: 12px; }
-.shape[aria-checked=true] { background: var(--accent); border-color: var(--accent); }
+.shape[aria-checked=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .border-row { display: flex; align-items: flex-end; gap: 12px; }
 .border-row .slider { flex: 1; }
 .border-row input[type=color] { width: 40px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; }
@@ -95,21 +98,21 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .track { position: relative; height: 44px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; touch-action: none; user-select: none; }
 .layer, .track .shade, .track .piece { position: absolute; top: 0; bottom: 0; }
 .layer { left: 0; right: 0; overflow: hidden; border-radius: 5px; }
-.track .piece { background: var(--accent); border-left: 1px solid var(--bg); box-sizing: border-box; }
+.track .piece { background: var(--accent); color: var(--on-accent); border-left: 1px solid var(--bg); box-sizing: border-box; }
 .track .piece.current { background: var(--accent-hi); }
 /* A video added before or after the recording: another colour, so the joins are easy to see. */
 .track .piece.added { background: #3f8f86; }
 .track .piece.added.current:not(.removed) { background: #5bb5aa; }
-.track .piece.removed { background: repeating-linear-gradient(45deg, #3a3d48, #3a3d48 6px, #2b2d36 6px, #2b2d36 12px); }
+.track .piece.removed { background: repeating-linear-gradient(45deg, var(--cut-a), var(--cut-a) 6px, var(--cut-b) 6px, var(--cut-b) 12px); color: var(--text); --cut-a: light-dark(#d3d6df, #3a3d48); --cut-b: light-dark(#e4e6ec, #2b2d36); }
 .track .piece-name { display: block; padding: 0 8px; line-height: 42px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 /* Several pieces: each can be picked up and dropped elsewhere. */
 .layer.movable .piece { cursor: grab; }
 .layer.dragging .piece { opacity: 0.45; }
 .layer.dragging .piece.held { opacity: 0.9; z-index: 1; cursor: grabbing; box-shadow: 0 0 0 2px #fff inset; }
-.drop-mark { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; border-radius: 2px; background: #ffd166; pointer-events: none; z-index: 3; }
-.track .shade { background: rgba(10, 10, 14, 0.72); }
-.playhead { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
-.handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; background: #fff; border-radius: 4px; cursor: ew-resize; opacity: 0.9; }
+.drop-mark { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -2px; border-radius: 2px; background: light-dark(#d98200, #ffd166); pointer-events: none; z-index: 3; }
+.track .shade { background: light-dark(rgba(245, 246, 249, 0.78), rgba(10, 10, 14, 0.72)); }
+.playhead { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--mark); pointer-events: none; }
+.handle { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -6px; background: var(--mark); border-radius: 4px; cursor: ew-resize; opacity: 0.9; }
 .handle.cut { width: 8px; margin-left: -4px; }
 .handle:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
@@ -120,12 +123,12 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .zoom .zoom-level { font-family: ui-monospace, monospace; font-size: 12px; min-width: 30px; text-align: right; }
 .overview { position: relative; height: 16px; margin: 0 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; cursor: pointer; touch-action: none; }
 .overview canvas { position: absolute; left: 0; top: 0; }
-.overview .ov-win { position: absolute; top: 0; bottom: 0; border: 1px solid #fff; border-radius: 3px; background: rgba(255, 255, 255, 0.12); pointer-events: none; }
-.overview .ov-head { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; pointer-events: none; }
+.overview .ov-win { position: absolute; top: 0; bottom: 0; border: 1px solid var(--mark); border-radius: 3px; background: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.12)); pointer-events: none; }
+.overview .ov-head { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mark); pointer-events: none; }
 .tl-scroll { overflow-x: auto; overflow-y: hidden; flex-shrink: 0; }
 .tl-scroll::-webkit-scrollbar { height: 10px; }
 .tl-scroll::-webkit-scrollbar-track { background: var(--panel); border-radius: 5px; }
-.tl-scroll::-webkit-scrollbar-thumb { background: #4a4d5a; border-radius: 5px; }
+.tl-scroll::-webkit-scrollbar-thumb { background: var(--thumb); border-radius: 5px; }
 .tl-inner { position: relative; padding: 0 8px 6px; min-width: 100%; }
 .ruler { position: relative; height: 18px; margin-bottom: 4px; overflow: hidden; cursor: pointer; touch-action: none; user-select: none; }
 .ruler canvas { position: absolute; top: 0; }
@@ -149,3 +152,19 @@ progress { width: 100%; max-width: 320px; height: 10px; accent-color: var(--acce
 .drop-zone p { margin: 0; font-size: 16px; }
 .editor.dropping .drop-zone { border-color: var(--accent-hi); }
 .editor.dropping { outline: 2px dashed var(--accent-hi); outline-offset: -6px; }
+
+/* About window. */
+dialog.about { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 20px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px; }
+dialog.about[open] { display: flex; flex-direction: column; gap: 14px; }
+dialog.about::backdrop { background: rgba(0, 0, 0, 0.5); }
+.about p { margin: 0; }
+.about .small { font-size: 12px; }
+.about-head { display: flex; gap: 14px; align-items: center; }
+.about .update-status { min-width: 0; overflow-wrap: anywhere; }
+.about .row button { flex: none; }
+.about progress { max-width: none; }
+.about .notes { min-height: 80px; max-height: 240px; overflow: auto; flex: 0 1 auto; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; user-select: text; }
+.about .notes ul { margin: 8px 0 0; padding-left: 18px; }
+.about .notes li + li { margin-top: 6px; }
+.about .notes h3 { font-size: 13px; margin: 10px 0 0; }
+.about .notes .link { padding: 0; }

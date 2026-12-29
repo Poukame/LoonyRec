@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck:ext",
     "build:ext": "node extension/build.mjs",
     "typecheck:ext": "tsc --noEmit -p extension/tsconfig.json",
-    "dist:appimage": "electron-vite build && electron-builder --linux AppImage"
+    "dist:appimage": "electron-vite build && electron-builder --linux AppImage --publish never && node scripts/appimage-checksum.mjs"
   },
   "devDependencies": {
     "@mediapipe/tasks-vision": "1.2",

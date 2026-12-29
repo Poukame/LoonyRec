@@ -8,7 +8,7 @@ const saveSettings = vi.fn(async (_patch: unknown) => ({ ok: true }));
 async function mount(micGainDb: number) {
   (window as unknown as { myloom: unknown }).myloom = { app: { version: '0' } };
   const api = { getSettings: async () => ({ ...defaultSettings('/d'), micGainDb }), captureShortcuts: async () => {}, saveSettings };
-  mountSettings(document.body, { api: api as never, close: () => {} });
+  mountSettings(document.body, { api: api as never, close: () => {}, openAbout: () => {} });
   await vi.waitFor(() => expect(document.querySelector('input[type=range]')).not.toBeNull());
   const input = document.querySelector<HTMLInputElement>('input[type=range]')!;
   const button = (text: RegExp) => [...document.querySelectorAll('button')].find((b) => text.test(b.textContent ?? ''))!;
@@ -35,4 +35,14 @@ test('mic gain: back to the standard level', async () => {
   expect(v.input.value).toBe('11');
   v.button(/^Enregistrer$/).click();
   expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ micGainDb: 11 }));
+});
+
+test('theme: follows the system by default, the choice is saved', async () => {
+  const v = await mount(11);
+  const select = document.querySelector<HTMLSelectElement>('select[aria-label="Thème"]')!;
+  expect(select.value).toBe('system');
+  select.value = 'light';
+  select.dispatchEvent(new Event('change'));
+  v.button(/^Enregistrer$/).click();
+  expect(saveSettings).toHaveBeenCalledWith(expect.objectContaining({ theme: 'light' }));
 });

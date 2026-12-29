@@ -1,6 +1,7 @@
 import type { BlurQuality } from './blur';
 import type { BubbleBorder, BubbleShape } from './bubble-look';
 import type { Locale } from './i18n';
+import type { Theme } from './theme';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Size { w: number; h: number }
@@ -11,6 +12,13 @@ export interface Shortcuts { startStop: string; pauseResume: string; blur: strin
 export interface Settings {
   /** Langue de l'interface (en_US par défaut). */
   language: Locale;
+  /** Thème des fenêtres (celui du système par défaut). */
+  theme: Theme;
+  /** Look for a new version at startup and once a day. */
+  checkUpdates: boolean;
+  /** Last successful check (epoch ms), and last version announced by a notification. */
+  lastUpdateCheck: number;
+  notifiedVersion: string;
   outputDir: string;
   shortcuts: Shortcuts;
   singleScreenBar: 'hidden' | 'discreet';

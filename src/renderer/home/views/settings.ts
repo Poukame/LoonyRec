@@ -6,8 +6,9 @@ import {
 import { LOCALE_NAMES, LOCALES, isLocale, t } from '../../../shared/i18n';
 import { MIC_GAIN_DEFAULT, MIC_GAIN_MAX, MIC_GAIN_MIN, micGainLabel } from '../../../shared/mic-gain';
 import type { Settings, Shortcuts } from '../../../shared/types';
+import { THEMES, isTheme, type Theme } from '../../../shared/theme';
 
-export interface SettingsCtx { api: Window['myloom']['home']; close(): void }
+export interface SettingsCtx { api: Window['myloom']['home']; close(): void; openAbout(): void }
 
 export function mountSettings(root: HTMLElement, ctx0: SettingsCtx): void {
   // Pendant la saisie d'un raccourci, ceux de l'appli sont suspendus : les rétablir en quittant la vue.
@@ -33,6 +34,14 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
         if (isLocale(v)) draft = { ...draft, language: v };
       },
     } }, ...LOCALES.map((l) => el('option', { value: l, selected: draft.language === l }, LOCALE_NAMES[l])));
+
+    const themeName: Record<Theme, string> = { system: t('settings.themeSystem'), light: t('settings.themeLight'), dark: t('settings.themeDark') };
+    const theme = el('select', { 'aria-label': t('settings.theme'), on: {
+      change: (e) => {
+        const v = (e.target as HTMLSelectElement).value;
+        if (isTheme(v)) draft = { ...draft, theme: v };
+      },
+    } }, ...THEMES.map((v) => el('option', { value: v, selected: draft.theme === v }, themeName[v])));
 
     const dirLabel = el('code', { class: 'path', 'data-testid': 'output-dir' }, draft.outputDir);
     const change = el('button', {
@@ -103,7 +112,7 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
         click: () => {
           save.disabled = true;
           const patch = {
-            language: draft.language, outputDir: draft.outputDir, shortcuts: draft.shortcuts,
+            language: draft.language, theme: draft.theme, outputDir: draft.outputDir, shortcuts: draft.shortcuts,
             singleScreenBar: draft.singleScreenBar, separateWebcamFile: draft.separateWebcamFile,
             micGainDb: draft.micGainDb,
           };
@@ -125,6 +134,8 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
       formError ? el('p', { class: 'banner error', role: 'alert' }, formError) : null,
       el('h2', {}, t('settings.language')),
       language,
+      el('h2', {}, t('settings.theme')),
+      theme,
       el('h2', {}, t('settings.outputDir')),
       el('div', { class: 'row' }, dirLabel, change),
       el('h2', {}, t('settings.shortcuts')),
@@ -140,7 +151,9 @@ function render(section: HTMLElement, ctx: SettingsCtx, loaded: Settings): void 
       el('p', { class: 'muted' }, t('settings.separateWebcamFileHint')),
       el('div', { class: 'actions' },
         el('button', { type: 'button', class: 'secondary', on: { click: ctx.close } }, t('common.cancel')), save),
-      el('p', { class: 'muted version' }, `LoonyRec · ${t('about.version', { version: window.myloom.app.version })}`)));
+      el('div', { class: 'row version' },
+        el('span', { class: 'muted' }, `LoonyRec · ${t('about.version', { version: window.myloom.app.version })}`),
+        el('button', { type: 'button', class: 'link', on: { click: ctx.openAbout } }, t('setup.about')))));
   };
   draw();
 }

@@ -1,14 +1,17 @@
 import { rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { migrateLegacyUserData } from './migrate';
 import { access, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, protocol, screen, session, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, screen, session, shell, type MenuItemConstructorOptions } from 'electron';
 import { RECORDING_CLIP, type ClipRange } from '../shared/edit-model';
 import { fileName, refusedShortcutsMessage, sortByName, type AddClipsResult, type EditExportOptions, type EditOpenInfo, type WaveformData } from '../shared/home-model';
 import { getLocale, setLocale, t, type Locale } from '../shared/i18n';
 import { IPC, type AppInfo } from '../shared/ipc';
 import { actionFor, decideBarPlacement, uiForState, type BubbleView, type ControlInput } from '../shared/recording-ui';
 import type { DisplayInfo, Rect, RecState, Shortcuts } from '../shared/types';
+import { CHANGELOG_URL, changelogNotes, type AboutInfo, type UpdateAction } from '../shared/update';
+import CHANGELOG from '../../CHANGELOG.md?raw';
 import { assembleJournal, outputPaths } from './assembly/session';
 import { runAssembly } from './assembly/run';
 import { startCapture, type CaptureHandle } from './capture/process';
@@ -25,6 +28,8 @@ import { detectEncoder } from './system/encoder';
 import { probeMedia } from './system/ffprobe';
 import { canUseParentDeathSignal, parentDeathLaunch } from './system/pdeathsig';
 import { listMics, systemAudioSource } from './system/pactl';
+import { installAppImage, runningAppImage } from './update/appimage';
+import { createUpdateNotifier, createUpdater, TIMER_MS } from './update/updater';
 import { activateWindow, getWindowRect } from './system/x11';
 import { createRecordingTray } from './tray';
 import { createBubbleWindow } from './windows/bubble';
@@ -99,29 +104,24 @@ function liveDisplays(): DisplayInfo[] {
 const APP_ICON = join(app.getAppPath(), 'resources', 'icon.png');
 
 /** Barre de menus : File (À propos, Quitter) ; en développement, View (recharger, outils de développement). */
-function buildAppMenu(): void {
+function buildAppMenu(showAbout: () => void): void {
   const template: MenuItemConstructorOptions[] = [{
     label: t('menu.file'),
     submenu: [
-      { label: t('menu.about'), click: () => app.showAboutPanel() },
+      { label: t('menu.about'), click: showAbout },
       { type: 'separator' },
       { role: 'quit', label: t('menu.quit'), accelerator: 'CommandOrControl+Q' },
     ],
   }];
   if (!app.isPackaged) template.push({ label: t('menu.view'), submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }] });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-  app.setAboutPanelOptions({
-    applicationName: 'LoonyRec',
-    applicationVersion: app.getVersion(),
-    copyright: `${t('about.description')}\n${t('about.versions', {
-      electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node,
-    })}`,
-    iconPath: APP_ICON,
-  });
 }
 
-function notify(title: string, body: string): void {
-  if (Notification.isSupported()) new Notification({ title, body }).show();
+function notify(title: string, body: string, onClick?: () => void): void {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  if (onClick) n.on('click', onClick);
+  n.show();
 }
 
 /** Source PulseAudio du micro choisi, vérifiée dans la liste courante. */
@@ -146,7 +146,8 @@ app.whenReady().then(async () => {
   const settingsService = createSettingsService(join(app.getPath('userData'), 'settings.json'), app.getPath('desktop'));
   const [encoder, settings, launchers] = await Promise.all([detectEncoder(), settingsService.get(), ffmpegLaunchers()]);
   setLocale(settings.language);
-  buildAppMenu();
+  nativeTheme.themeSource = settings.theme; // before any window: no flash of the other theme
+  buildAppMenu(() => showAbout());
   // Langue et version lues par le preload de chaque fenêtre avant son premier affichage.
   ipcMain.on(IPC.appInfo, (e) => { e.returnValue = { locale: getLocale(), version: app.getVersion() } satisfies AppInfo; });
   console.info(`[démarrage] encodeur de capture : ${encoder}`);
@@ -234,6 +235,7 @@ app.whenReady().then(async () => {
       activeSessionId = null;
       elapsedMs = 0;
       bubble.setConstraint(null);
+      updateNotifier.idle();
     }
   };
 
@@ -419,6 +421,7 @@ app.whenReady().then(async () => {
       }
     } finally {
       starting = false;
+      updateNotifier.idle();
     }
   }
 
@@ -442,6 +445,7 @@ app.whenReady().then(async () => {
       finalizing = null;
       home.events.state('idle');
       showHome();
+      updateNotifier.idle();
     }
   }
 
@@ -576,6 +580,7 @@ app.whenReady().then(async () => {
       finalizing = null;
       home.events.state('idle');
       showHome();
+      updateNotifier.idle();
     }
   }
 
@@ -600,6 +605,7 @@ app.whenReady().then(async () => {
       const result = await settingsService.transact(fn);
       const saved = await settingsService.get();
       if (saved.language !== getLocale()) applyLocale(saved.language);
+      if (saved.theme !== nativeTheme.themeSource) nativeTheme.themeSource = saved.theme;
       const refused = shortcuts.sync(saved.shortcuts);
       if (refused.length > 0) home.events.error(refusedShortcutsMessage(refused));
       return result;
@@ -609,14 +615,88 @@ app.whenReady().then(async () => {
   /** Langue changée dans les réglages : menus, icône de notification et toutes les fenêtres suivent. */
   function applyLocale(locale: Locale): void {
     setLocale(locale);
-    buildAppMenu();
+    buildAppMenu(() => showAbout());
     tray.refreshLabels();
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.webContents.send(IPC.localeChanged, locale);
     }
   }
 
+  // --- About and updates -------------------------------------------------------
+  const busy = (): boolean => starting || finalizing !== null || controller.state !== 'idle';
+  const showAbout = (): void => { openHome(); home.events.showAbout(); };
+
+  const appImage = app.isPackaged ? runningAppImage(process.env, process.execPath) : null;
+  const fetchUrl = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, init);
+  const updater = createUpdater({
+    current: app.getVersion(),
+    fetch: fetchUrl,
+    settings: {
+      get: () => settingsService.get(),
+      checked: (at) => settingsService.update((cur) => ({ ...cur, lastUpdateCheck: at })),
+    },
+    install: appImage ? (r, signal, onProgress) => installAppImage(r, appImage, fetchUrl, signal, onProgress) : null,
+    now: () => Date.now(),
+    onChange: (v) => home.events.update(v),
+    onFound: (version) => {
+      updateNotifier.found(version).catch((e: unknown) => console.warn('[update] notification:', e));
+    },
+  });
+  const updateNotifier = createUpdateNotifier({
+    notified: async () => (await settingsService.get()).notifiedVersion,
+    isBusy: busy,
+    isPending: (version) => updater.view().release?.version === version && updater.view().state !== 'ready',
+    show: (version) => {
+      notify(t('update.available', { version }), t('update.openAbout'), showAbout);
+      settingsService.update((cur) => ({ ...cur, notifiedVersion: version }))
+        .catch((e: unknown) => console.warn('[update] version not saved:', e));
+    },
+  });
+
+  /** Starts the installed AppImage, then quits; this copy first gives back what the new one will want. */
+  async function restart(): Promise<void> {
+    if (!appImage || updater.view().state !== 'ready') return;
+    if (busy()) throw new Error(alreadyBusy());
+    app.releaseSingleInstanceLock();
+    shortcuts.suspend();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(appImage, process.argv.slice(1), { detached: true, stdio: 'ignore' });
+        child.once('error', reject);
+        child.once('spawn', () => { child.unref(); resolve(); });
+      });
+    } catch (e) {
+      console.error('[update] restart failed:', e);
+      app.requestSingleInstanceLock();
+      shortcuts.resume();
+      throw new Error(t('update.restartFailed'));
+    }
+    app.quit();
+  }
+
+  async function updateAction(action: UpdateAction): Promise<void> {
+    switch (action) {
+      case 'check': void updater.check(); break;
+      case 'install': void updater.install(); break;
+      case 'cancel': updater.cancel(); break;
+      case 'restart': await restart(); break;
+      case 'page': await shell.openExternal(CHANGELOG_URL); break;
+    }
+  }
+
+  const iconDataUrl = nativeImage.createFromPath(APP_ICON).resize({ width: 112 }).toDataURL();
+  const about = async (): Promise<AboutInfo> => ({
+    version: app.getVersion(),
+    electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node,
+    iconDataUrl,
+    installed: changelogNotes(CHANGELOG, app.getVersion()),
+    checkUpdates: (await settingsService.get()).checkUpdates,
+    update: updater.view(),
+  });
+
   const home = createHomeWindow({
+    about,
+    updateAction,
     icon: APP_ICON,
     settings: homeSettings, bubble, overlay, store,
     zones: { get: () => controller.zones, set: (z) => { controller.zones = z.map((r) => ({ ...r })); } },
@@ -624,7 +704,7 @@ app.whenReady().then(async () => {
     isActiveSession: (id) => id === activeSessionId || id === finalizing,
     startRecording: (cfg) => startRecording(cfg),
     finalizeSession,
-    busy: () => starting || finalizing !== null || controller.state !== 'idle',
+    busy,
     editOpen,
     editExport: exportEdited,
     editWaveform,
@@ -664,6 +744,11 @@ app.whenReady().then(async () => {
     const refused = shortcuts.refused();
     if (refused.length > 0) home.events.error(refusedShortcutsMessage(refused));
   });
+
+  app.on('will-quit', () => updater.cancel()); // or the partial download would stay in the user's folder
+  const autoCheck = (p: Promise<void>): void => { p.catch((e: unknown) => console.warn('[update]', e)); };
+  autoCheck(updater.checkAtStart());
+  setInterval(() => autoCheck(updater.checkIfDue()), TIMER_MS);
 
   const unfinished = await store.listUnfinished();
   if (unfinished.length > 0) console.info(`[démarrage] ${unfinished.length} enregistrement(s) interrompu(s) à reprendre`);

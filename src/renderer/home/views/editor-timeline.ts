@@ -45,8 +45,17 @@ export interface TimelineView {
 
 const BAR = 2;
 const GAP = 1;
-const COLOR = { kept: '#8f8ab8', played: '#b9b2ff', out: '#4a4d5a', cut: 'rgba(255, 255, 255, 0.45)', mid: 'rgba(255, 255, 255, 0.08)' };
-const RULER = { minor: '#4a4d5a', major: '#9096a6', text: '#9096a6' };
+// Canvases do not follow the CSS theme by themselves: read at each drawing.
+const DARK_SCHEME = matchMedia('(prefers-color-scheme: dark)');
+const DARK = {
+  kept: '#8f8ab8', played: '#b9b2ff', out: '#4a4d5a', cut: 'rgba(255, 255, 255, 0.45)', mid: 'rgba(255, 255, 255, 0.08)',
+  minor: '#4a4d5a', major: '#9096a6',
+};
+const LIGHT: typeof DARK = {
+  kept: '#8d86c9', played: '#4b3bc4', out: '#c3c7d1', cut: 'rgba(0, 0, 0, 0.45)', mid: 'rgba(0, 0, 0, 0.08)',
+  minor: '#b3b8c4', major: '#5d6373',
+};
+const colors = (): typeof DARK => (DARK_SCHEME.matches ? DARK : LIGHT);
 
 /** Waveform, time ruler, overview and zoom of the editor's timeline. */
 export function createTimeline(ctx: TimelineCtx): TimelineView {
@@ -131,6 +140,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     const isOut = outside(s);
     const now = ctx.now();
     const mid = h / 2;
+    const COLOR = colors();
     g.fillStyle = COLOR.mid;
     g.fillRect(0, Math.floor(mid), levels.length * (bar + gap), 1);
     const span = (t1 - t0) / Math.max(1, levels.length);
@@ -149,6 +159,7 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     drawBars(g, bars, view.t0, barsEnd, h, BAR, GAP);
     // Cut lines and trim edges, as on the timeline bar.
     const s = ctx.state();
+    const COLOR = colors();
     g.fillStyle = COLOR.cut;
     for (const at of [s.trimStart, s.trimEnd, ...s.cuts.filter((c) => c > s.trimStart && c < s.trimEnd)]) {
       if (at < view.t0 || at > view.t1) continue;
@@ -170,16 +181,17 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     if (!g || !(r.t1 > r.t0)) return;
     const pxPerSec = r.width / (r.t1 - r.t0);
     const { major, minor } = rulerStep(pxPerSec);
+    const COLOR = colors();
     g.font = '10px ui-monospace, monospace';
     g.textBaseline = 'bottom';
     for (let k = Math.ceil(r.t0 / minor - 1e-6); k * minor <= r.t1 + 1e-6; k++) {
       const at = k * minor;
       const x = Math.round((at - r.t0) * pxPerSec);
       const isMajor = Math.abs(at / major - Math.round(at / major)) < 1e-6;
-      g.fillStyle = isMajor ? RULER.major : RULER.minor;
+      g.fillStyle = isMajor ? COLOR.major : COLOR.minor;
       g.fillRect(x, isMajor ? h - 8 : h - 4, 1, isMajor ? 8 : 4);
       if (isMajor) {
-        g.fillStyle = RULER.text;
+        g.fillStyle = COLOR.major;
         g.fillText(formatTick(at, major), x + 3, h - 6);
       }
     }
@@ -210,6 +222,8 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     paintRuler();
     syncOverview();
   }
+
+  DARK_SCHEME.addEventListener('change', layout);
 
   // --- Zoom ------------------------------------------------------------------
   function setZoom(z: number, at: number, screenX: number): void {
@@ -292,6 +306,6 @@ export function createTimeline(ctx: TimelineCtx): TimelineView {
     zoomIn: () => zoomAround(zoom * 2),
     zoomOut: () => zoomAround(zoom / 2),
     fit: () => zoomAround(ZOOM_MIN),
-    destroy() { resize?.disconnect(); },
+    destroy() { resize?.disconnect(); DARK_SCHEME.removeEventListener('change', layout); },
   };
 }

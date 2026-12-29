@@ -13,7 +13,7 @@ type HomeApi = Window['myloom']['home'];
 /** Fenêtre et zone choisies : gardées par le routeur d'une vue à l'autre (elles ne sont pas dans les réglages). */
 export interface SetupPick { windowXid: number | null; zone: Rect | null }
 export interface SetupCtx {
-  api: HomeApi; recState(): RecState; openSettings(): void;
+  api: HomeApi; recState(): RecState; openSettings(): void; openAbout(): void;
   /** Opens the editor without a recording. */
   openEditor(): void;
   pick: SetupPick;
@@ -312,7 +312,9 @@ export function mountSetup(root: HTMLElement, ctx: SetupCtx): SetupView {
       el('div', { class: 'group' }, blurBtn),
       el('div', { class: 'footer' }, start,
         el('button', { type: 'button', class: 'secondary', title: t('setup.editorHint'), on: { click: ctx.openEditor } }, t('setup.editor')),
-        el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, t('setup.settings'))));
+        el('div', { class: 'inline' },
+          el('button', { type: 'button', class: 'link', on: { click: ctx.openSettings } }, t('setup.settings')),
+          el('button', { type: 'button', class: 'link', on: { click: ctx.openAbout } }, t('setup.about')))));
     const windowsReady = settings.last.mode === 'window' ? loadWindows() : Promise.resolve();
 
     // Raccourci « démarrer » : mêmes choix que le bouton ; si un choix manque, on dit lequel au lieu de démarrer.

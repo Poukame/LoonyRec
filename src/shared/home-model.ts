@@ -20,6 +20,8 @@ export interface StartRequest {
 /** Modification des réglages envoyée par le renderer (`last.bubble` n'en fait pas partie). */
 export interface SettingsPatch {
   language?: Settings['language'];
+  theme?: Settings['theme'];
+  checkUpdates?: boolean;
   outputDir?: string;
   shortcuts?: Partial<Shortcuts>;
   singleScreenBar?: Settings['singleScreenBar'];
